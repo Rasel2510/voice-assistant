@@ -1,7 +1,5 @@
 package com.ayesha.voice.engine
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -10,8 +8,6 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
-import android.os.Build
-import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.Settings
@@ -210,6 +206,56 @@ object Actions {
         return "Opening Bluetooth settings"
     }
 
+    // ── Settings changes ─────────────────────────────────────────────────────
+
+    fun setScreenTimeout(context: Context, amount: Int, unit: String): String {
+        if (!Settings.System.canWrite(context)) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "Grant the \"Modify system settings\" permission first"
+        }
+        val ms = when {
+            unit.startsWith("hour") || unit.startsWith("hr") -> amount * 3_600_000
+            unit.startsWith("sec") -> amount * 1_000
+            else -> amount * 60_000 // minutes
+        }
+        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, ms)
+        return "Screen timeout set to $amount $unit"
+    }
+
+    /** Open a specific Android settings screen by name. */
+    fun openSettings(context: Context, name: String): String {
+        val lower = name.lowercase().trim()
+        val action = when {
+            "display" in lower || "screen" in lower -> Settings.ACTION_DISPLAY_SETTINGS
+            "sound" in lower || "audio" in lower || "volume" in lower -> Settings.ACTION_SOUND_SETTINGS
+            "battery" in lower || "power" in lower -> Intent.ACTION_POWER_USAGE_SUMMARY
+            "storage" in lower || "memory" in lower -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+            "app" in lower -> Settings.ACTION_APPLICATION_SETTINGS
+            "location" in lower || "gps" in lower -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+            "security" in lower || "lock" in lower -> Settings.ACTION_SECURITY_SETTINGS
+            "date" in lower || "time" in lower || "clock" in lower -> Settings.ACTION_DATE_SETTINGS
+            "language" in lower || "keyboard" in lower || "input" in lower -> Settings.ACTION_INPUT_METHOD_SETTINGS
+            "accessibility" in lower -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            "developer" in lower || "dev" in lower -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+            "about" in lower || "phone" in lower || "device" in lower -> Settings.ACTION_DEVICE_INFO_SETTINGS
+            "network" in lower || "mobile" in lower || "data" in lower -> Settings.ACTION_DATA_ROAMING_SETTINGS
+            "notification" in lower -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
+            "nfc" in lower -> Settings.ACTION_NFC_SETTINGS
+            else -> Settings.ACTION_SETTINGS
+        }
+        return try {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening ${lower.replaceFirstChar { it.uppercase() }} settings"
+        } catch (_: Exception) {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening Settings"
+        }
+    }
+
     // ── Messaging ──────────────────────────────────────────────────────────────
 
     /**
@@ -276,12 +322,5 @@ object Actions {
         } catch (_: Exception) {
             "WhatsApp isn't installed"
         }
-    }
-
-    // ── Help ──────────────────────────────────────────────────────────────────
-
-    fun helpText(): String = buildString {
-        append("I can do these things:\n")
-        Command.entries.forEach { append("• ${it.description}\n") }
     }
 }

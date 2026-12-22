@@ -79,6 +79,17 @@ object IntentRunner {
             IntentEngine.Intent.GO_BACK -> { VoiceAccessibilityService.goBack(); "Going back" }
             IntentEngine.Intent.RECENT_APPS -> { VoiceAccessibilityService.recents(); "Showing recent apps" }
 
+            // Settings changes
+            IntentEngine.Intent.SCREEN_TIMEOUT -> {
+                val num = result.args["number"]?.toIntOrNull() ?: return "How long? Say \"screen timeout 1 minute\""
+                val unit = result.args["unit"] ?: "minutes"
+                Actions.setScreenTimeout(context, num, unit)
+            }
+            IntentEngine.Intent.OPEN_SETTINGS -> {
+                val name = result.args["name"] ?: ""
+                Actions.openSettings(context, name)
+            }
+
             // Messaging
             IntentEngine.Intent.SEND_SMS -> {
                 val query = result.args["query"] ?: return "Who should I message, and what?"

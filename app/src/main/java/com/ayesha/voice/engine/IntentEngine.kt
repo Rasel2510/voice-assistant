@@ -31,6 +31,7 @@ object IntentEngine {
         WHAT_TIME, BATTERY,
         WIFI_SETTINGS, BLUETOOTH_SETTINGS,
         SEND_SMS, SEND_WHATSAPP,
+        SCREEN_TIMEOUT, OPEN_SETTINGS,
         SCREENSHOT, GO_HOME, GO_BACK, RECENT_APPS,
         READ_NOTIFICATIONS, HELP,
         UNKNOWN,
@@ -123,6 +124,11 @@ object IntentEngine {
         // ── Messaging ──
         IntentDef(Intent.SEND_WHATSAPP, mapOf("whatsapp" to 3f, "message" to 1f, "send" to 1f, "text" to 0.5f, "say" to 0.5f, "tell" to 0.5f), requiresArg = "query"),
         IntentDef(Intent.SEND_SMS, mapOf("message" to 2f, "send" to 2f, "sms" to 3f, "text" to 1.5f, "say" to 0.5f, "tell" to 0.5f), requiresArg = "query"),
+
+        // ── Settings changes ──
+        IntentDef(Intent.SCREEN_TIMEOUT, mapOf("screen" to 1.5f, "timeout" to 3f, "sleep" to 2f, "wake" to 2f, "display" to 1f, "lock" to 0.5f), requiresArg = "number"),
+        IntentDef(Intent.OPEN_SETTINGS, mapOf("settings" to 3f, "open" to 0.5f), requiresArg = "name",
+            antiKeywords = setOf("wifi", "bluetooth")),
 
         // ── Global actions ──
         IntentDef(Intent.SCREENSHOT, mapOf("screenshot" to 4f, "screen" to 2f, "shot" to 2f)),
@@ -273,6 +279,8 @@ object IntentEngine {
         append("• What time is it / battery level\n")
         append("• Send a message — \"message mom I'll be late\"\n")
         append("• WhatsApp — \"whatsapp mom hello\"\n")
+        append("• Screen timeout — \"screen timeout 1 minute\"\n")
+        append("• Open settings — \"open display settings\"\n")
         append("• Wi-Fi or Bluetooth settings\n")
         append("• Screenshot, home, back, recent apps\n")
     }
