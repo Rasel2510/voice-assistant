@@ -1070,6 +1070,261 @@ object Actions {
         return "Hold the power button to restart"
     }
 
+    // ── Video call ───────────────────────────────────────────────────────────
+
+    fun videoCall(context: Context, name: String): String {
+        val number = lookupContact(context.contentResolver, name)
+        if (number != null) {
+            val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number"))
+                .putExtra("android.telecom.extra.START_CALL_WITH_VIDEO_STATE", 3)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                context.startActivity(intent)
+                "Starting video call with $name"
+            } catch (_: Exception) {
+                openApp(context, "duo").replace("Opening", "Opening for video call:")
+            }
+        }
+        return "I couldn't find \"$name\" in your contacts"
+    }
+
+    // ── Voice note ──────────────────────────────────────────────────────────
+
+    fun voiceNote(context: Context): String {
+        val intent = Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Opening voice recorder"
+        } catch (_: Exception) {
+            openApp(context, "recorder")
+        }
+    }
+
+    // ── Share location ──────────────────────────────────────────────────────
+
+    fun shareLocation(context: Context): String {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Here's my location")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(Intent.createChooser(intent, "Share location").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening share to send your location"
+        } catch (_: Exception) {
+            "Couldn't share location"
+        }
+    }
+
+    // ── Send file ───────────────────────────────────────────────────────────
+
+    fun sendFile(context: Context): String {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "*/*"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(Intent.createChooser(intent, "Pick a file").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Pick a file to send"
+        } catch (_: Exception) {
+            "Couldn't open file picker"
+        }
+    }
+
+    // ── Read email ──────────────────────────────────────────────────────────
+
+    fun readEmail(context: Context): String {
+        return try {
+            val intent = context.packageManager.getLaunchIntentForPackage("com.google.android.gm")
+                ?: context.packageManager.getLaunchIntentForPackage("com.microsoft.office.outlook")
+            if (intent != null) {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Opening your inbox"
+            } else {
+                openApp(context, "gmail")
+            }
+        } catch (_: Exception) {
+            "No email app found"
+        }
+    }
+
+    // ── Check schedule ──────────────────────────────────────────────────────
+
+    fun checkSchedule(context: Context): String = openCalendar(context)
+
+    // ── News ────────────────────────────────────────────────────────────────
+
+    fun newsUpdate(context: Context): String = webSearch(context, "latest news today")
+
+    // ── Sports ──────────────────────────────────────────────────────────────
+
+    fun sportsScore(context: Context): String = webSearch(context, "latest sports scores")
+
+    // ── Stocks ──────────────────────────────────────────────────────────────
+
+    fun stockPrice(context: Context): String = webSearch(context, "stock market today")
+
+    // ── Recipe ──────────────────────────────────────────────────────────────
+
+    fun recipeSearch(context: Context, query: String): String = webSearch(context, "recipe for $query")
+
+    // ── Clear cache ─────────────────────────────────────────────────────────
+
+    fun clearCache(context: Context, name: String): String {
+        if (name.isNotBlank()) return appInfo(context, name)
+        context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Opening storage — tap an app to clear its cache"
+    }
+
+    // ── Default app ─────────────────────────────────────────────────────────
+
+    fun defaultApp(context: Context): String {
+        return try {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening default app settings"
+        } catch (_: Exception) {
+            openSettings(context, "app")
+        }
+    }
+
+    // ── Zoom ────────────────────────────────────────────────────────────────
+
+    fun zoom(context: Context, zoomIn: Boolean): String {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return if (zoomIn) "Opening accessibility — enable magnification to zoom in"
+        else "Opening accessibility — use magnification to zoom"
+    }
+
+    // ── Magnifier ───────────────────────────────────────────────────────────
+
+    fun magnifier(context: Context): String {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Opening accessibility for magnifier"
+    }
+
+    // ── Color filter ────────────────────────────────────────────────────────
+
+    fun colorFilter(context: Context): String {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Opening accessibility for color filters"
+    }
+
+    // ── WhatsApp chat ───────────────────────────────────────────────────────
+
+    fun openWhatsAppChat(context: Context, name: String): String {
+        val number = lookupContact(context.contentResolver, name)
+        if (number != null) {
+            val clean = number.replace(Regex("[^0-9]"), "")
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                context.startActivity(intent)
+                "Opening WhatsApp chat with $name"
+            } catch (_: Exception) {
+                "WhatsApp isn't installed"
+            }
+        }
+        return openApp(context, "whatsapp")
+    }
+
+    // ── Check update ────────────────────────────────────────────────────────
+
+    fun checkUpdate(context: Context): String {
+        return try {
+            context.startActivity(Intent("android.settings.SYSTEM_UPDATE_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Checking for system updates"
+        } catch (_: Exception) {
+            openSettings(context, "about")
+        }
+    }
+
+    // ── Clear RAM ───────────────────────────────────────────────────────────
+
+    fun clearRam(context: Context): String {
+        VoiceAccessibilityService.recents()
+        return "Opening recents — clear all to free memory"
+    }
+
+    // ── Morning routine ─────────────────────────────────────────────────────
+
+    fun morningRoutine(context: Context): String {
+        val time = currentTime()
+        val date = currentDate()
+        val batt = battery(context)
+        return "Good morning! $time. $date. $batt."
+    }
+
+    // ── Bedtime routine ─────────────────────────────────────────────────────
+
+    fun bedtimeRoutine(context: Context): String {
+        setDnd(context, on = true)
+        return "Goodnight! Do Not Disturb is on. Sweet dreams."
+    }
+
+    // ── Play video ──────────────────────────────────────────────────────────
+
+    fun playVideo(context: Context, query: String): String {
+        val intent = Intent(Intent.ACTION_SEARCH).apply {
+            setPackage("com.google.android.youtube")
+            putExtra("query", query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Searching YouTube for $query"
+        } catch (_: Exception) {
+            webSearch(context, "$query video")
+        }
+    }
+
+    // ── World clock ─────────────────────────────────────────────────────────
+
+    fun worldClock(context: Context): String {
+        return try {
+            context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening clock app"
+        } catch (_: Exception) {
+            openApp(context, "clock")
+        }
+    }
+
+    // ── Countdown ───────────────────────────────────────────────────────────
+
+    fun countDown(): String {
+        return "10, 9, 8, 7, 6, 5, 4, 3, 2, 1, Go!"
+    }
+
+    // ── Motivational quote ──────────────────────────────────────────────────
+
+    fun motivateMe(): String {
+        val quotes = listOf(
+            "Believe you can and you're halfway there.",
+            "The only way to do great work is to love what you do.",
+            "Every day is a new opportunity to grow and improve.",
+            "You are stronger than you think.",
+            "Don't watch the clock. Do what it does — keep going.",
+            "Success is not final. Failure is not fatal. It is the courage to continue that counts.",
+            "Your potential is limitless. Never stop pushing forward.",
+        )
+        return quotes.random()
+    }
+
+    // ── Identify song ───────────────────────────────────────────────────────
+
+    fun identifySong(context: Context): String {
+        return try {
+            val intent = context.packageManager.getLaunchIntentForPackage("com.shazam.android")
+            if (intent != null) {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Opening Shazam — listening for the song"
+            } else {
+                webSearch(context, "what song is this")
+            }
+        } catch (_: Exception) {
+            "Install Shazam to identify songs"
+        }
+    }
+
     // ── Messaging ──────────────────────────────────────────────────────────────
 
     /**

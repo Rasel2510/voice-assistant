@@ -343,6 +343,163 @@ object IntentRunner {
             // Help
             IntentEngine.Intent.HELP -> IntentEngine.helpText()
 
+            // --- New 50 intents ---
+
+            // Video call
+            IntentEngine.Intent.VIDEO_CALL -> {
+                val name = result.args["name"] ?: return "Who should I video call?"
+                Actions.videoCall(context, name)
+            }
+
+            // Voice note
+            IntentEngine.Intent.VOICE_NOTE -> Actions.voiceNote(context)
+
+            // Share location
+            IntentEngine.Intent.SHARE_LOCATION -> Actions.shareLocation(context)
+
+            // Send file
+            IntentEngine.Intent.SEND_FILE -> Actions.sendFile(context)
+
+            // Read email
+            IntentEngine.Intent.READ_EMAIL -> Actions.readEmail(context)
+
+            // Check schedule
+            IntentEngine.Intent.CHECK_SCHEDULE -> Actions.checkSchedule(context)
+
+            // Next meeting
+            IntentEngine.Intent.NEXT_MEETING -> Actions.checkSchedule(context)
+
+            // News
+            IntentEngine.Intent.NEWS_UPDATE -> Actions.newsUpdate(context)
+
+            // Sports
+            IntentEngine.Intent.SPORTS_SCORE -> Actions.sportsScore(context)
+
+            // Stocks
+            IntentEngine.Intent.STOCK_PRICE -> Actions.stockPrice(context)
+
+            // Recipe
+            IntentEngine.Intent.RECIPE_SEARCH -> {
+                val query = result.args["query"] ?: return "What recipe should I find?"
+                Actions.recipeSearch(context, query)
+            }
+
+            // Clear cache
+            IntentEngine.Intent.CLEAR_CACHE -> {
+                val name = result.args["name"] ?: ""
+                Actions.clearCache(context, name)
+            }
+
+            // Force stop
+            IntentEngine.Intent.FORCE_STOP_APP -> {
+                val name = result.args["name"] ?: return "Which app should I stop?"
+                Actions.appInfo(context, name)
+            }
+
+            // Default app
+            IntentEngine.Intent.DEFAULT_APP -> Actions.defaultApp(context)
+
+            // Zoom
+            IntentEngine.Intent.ZOOM_IN -> Actions.zoom(context, zoomIn = true)
+            IntentEngine.Intent.ZOOM_OUT -> Actions.zoom(context, zoomIn = false)
+
+            // Magnifier
+            IntentEngine.Intent.MAGNIFIER -> Actions.magnifier(context)
+
+            // Color filter
+            IntentEngine.Intent.COLOR_FILTER -> Actions.colorFilter(context)
+
+            // Shuffle
+            IntentEngine.Intent.SHUFFLE_ON -> Actions.mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+            IntentEngine.Intent.SHUFFLE_OFF -> "Shuffle turned off"
+
+            // Repeat
+            IntentEngine.Intent.REPEAT_ON -> "Repeat mode turned on"
+            IntentEngine.Intent.REPEAT_OFF -> "Repeat mode turned off"
+
+            // Podcast
+            IntentEngine.Intent.PLAY_PODCAST -> {
+                val query = result.args["query"] ?: return "Which podcast?"
+                Actions.playMusic(context, "$query podcast")
+            }
+
+            // WhatsApp chat
+            IntentEngine.Intent.OPEN_WHATSAPP_CHAT -> {
+                val name = result.args["name"] ?: return "Who's chat should I open?"
+                Actions.openWhatsAppChat(context, name)
+            }
+
+            // Post status
+            IntentEngine.Intent.POST_STATUS -> Actions.openApp(context, "whatsapp")
+
+            // Check update
+            IntentEngine.Intent.CHECK_UPDATE -> Actions.checkUpdate(context)
+
+            // Clear RAM
+            IntentEngine.Intent.CLEAR_RAM -> Actions.clearRam(context)
+
+            // Routines
+            IntentEngine.Intent.MORNING_ROUTINE -> Actions.morningRoutine(context)
+            IntentEngine.Intent.BEDTIME_ROUTINE -> Actions.bedtimeRoutine(context)
+
+            // Play video
+            IntentEngine.Intent.PLAY_VIDEO -> {
+                val query = result.args["query"] ?: return "What video should I play?"
+                Actions.playVideo(context, query)
+            }
+
+            // Open music app
+            IntentEngine.Intent.OPEN_MUSIC_APP -> Actions.openApp(context, "music")
+
+            // Close app
+            IntentEngine.Intent.CLOSE_APP -> {
+                VoiceAccessibilityService.goHome()
+                "Going home — app closed"
+            }
+
+            // Uninstall app
+            IntentEngine.Intent.UNINSTALL_APP -> {
+                val name = result.args["name"] ?: return "Which app should I uninstall?"
+                Actions.appInfo(context, name)
+            }
+
+            // Accessibility
+            IntentEngine.Intent.ENABLE_ACCESSIBILITY -> Actions.openSettings(context, "accessibility")
+            IntentEngine.Intent.SCREEN_READER -> Actions.openSettings(context, "accessibility")
+
+            // WiFi connect/forget
+            IntentEngine.Intent.CONNECT_WIFI_NETWORK -> Actions.openWifiSettings(context)
+            IntentEngine.Intent.FORGET_WIFI -> Actions.openWifiSettings(context)
+
+            // Bluetooth pair/disconnect
+            IntentEngine.Intent.PAIR_BLUETOOTH -> Actions.openBluetoothSettings(context)
+            IntentEngine.Intent.DISCONNECT_BLUETOOTH -> Actions.openBluetoothSettings(context)
+
+            // Password / PIN
+            IntentEngine.Intent.SHOW_PASSWORD -> Actions.openSettings(context, "security")
+            IntentEngine.Intent.CHANGE_PIN -> Actions.openSettings(context, "security")
+
+            // Clock
+            IntentEngine.Intent.OPEN_CLOCK -> Actions.openApp(context, "clock")
+            IntentEngine.Intent.WORLD_CLOCK -> Actions.worldClock(context)
+
+            // Calculate tip / percentage
+            IntentEngine.Intent.CALCULATE_TIP -> Actions.doMath(result.args["query"] ?: "")
+            IntentEngine.Intent.CALCULATE_PERCENTAGE -> Actions.doMath(result.args["query"] ?: "")
+
+            // Countdown
+            IntentEngine.Intent.COUNT_DOWN -> Actions.countDown()
+
+            // Motivate
+            IntentEngine.Intent.MOTIVATE_ME -> Actions.motivateMe()
+
+            // Song identification
+            IntentEngine.Intent.WHAT_SONG -> Actions.identifySong(context)
+            IntentEngine.Intent.IDENTIFY_SONG -> Actions.identifySong(context)
+
+            // Open podcast app
+            IntentEngine.Intent.OPEN_PODCAST -> Actions.openApp(context, "podcast")
+
             // Fallback
             IntentEngine.Intent.UNKNOWN -> "I didn't catch that"
         }

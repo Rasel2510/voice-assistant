@@ -80,6 +80,27 @@ object IntentEngine {
         REPEAT_LAST, GOODBYE, GOOD_MORNING, COMPLIMENT,
         CLEAR_RECENT, RESTART_PHONE,
         HELP, CHANGE_NAME,
+        // --- New 50 intents (100→150) ---
+        VIDEO_CALL, VOICE_NOTE, SHARE_LOCATION, SEND_FILE,
+        READ_EMAIL, CHECK_SCHEDULE, NEXT_MEETING,
+        NEWS_UPDATE, SPORTS_SCORE, STOCK_PRICE, RECIPE_SEARCH,
+        CLEAR_CACHE, FORCE_STOP_APP, DEFAULT_APP,
+        ZOOM_IN, ZOOM_OUT, MAGNIFIER, COLOR_FILTER,
+        SHUFFLE_ON, SHUFFLE_OFF, REPEAT_ON, REPEAT_OFF, PLAY_PODCAST,
+        OPEN_WHATSAPP_CHAT, POST_STATUS,
+        CHECK_UPDATE, CLEAR_RAM,
+        MORNING_ROUTINE, BEDTIME_ROUTINE,
+        PLAY_VIDEO, OPEN_MUSIC_APP,
+        CLOSE_APP, UNINSTALL_APP,
+        ENABLE_ACCESSIBILITY, SCREEN_READER,
+        CONNECT_WIFI_NETWORK, FORGET_WIFI,
+        PAIR_BLUETOOTH, DISCONNECT_BLUETOOTH,
+        SHOW_PASSWORD, CHANGE_PIN,
+        OPEN_CLOCK, WORLD_CLOCK,
+        CALCULATE_TIP, CALCULATE_PERCENTAGE,
+        COUNT_DOWN, MOTIVATE_ME,
+        WHAT_SONG, IDENTIFY_SONG,
+        OPEN_PODCAST,
         UNKNOWN,
     }
 
@@ -440,6 +461,102 @@ object IntentEngine {
         // ── Restart phone ──
         IntentDef(Intent.RESTART_PHONE, mapOf("restart" to 4f, "reboot" to 4f, "power" to 2f, "off" to 1.5f, "shutdown" to 4f, "shut" to 2f),
             antiKeywords = setOf("app", "saver", "saving")),
+
+        // ── New 50 intents ──
+        IntentDef(Intent.VIDEO_CALL, mapOf("video" to 2f, "call" to 2f, "facetime" to 4f, "duo" to 3f, "video chat" to 3f),
+            requiresArg = "name"),
+        IntentDef(Intent.VOICE_NOTE, mapOf("voice" to 2f, "note" to 2f, "memo" to 2f, "record" to 1.5f, "voice message" to 3f, "audio" to 1.5f),
+            antiKeywords = setOf("create", "jot", "write")),
+        IntentDef(Intent.SHARE_LOCATION, mapOf("share" to 2f, "location" to 3f, "where" to 1f, "send" to 1f, "gps" to 1.5f),
+            antiKeywords = setOf("toggle", "settings", "on", "off")),
+        IntentDef(Intent.SEND_FILE, mapOf("send" to 2f, "file" to 3f, "document" to 2f, "share" to 1.5f, "transfer" to 3f),
+            requiresArg = "query", antiKeywords = setOf("manager", "open")),
+        IntentDef(Intent.READ_EMAIL, mapOf("read" to 1.5f, "email" to 3f, "inbox" to 3f, "mail" to 2f, "unread" to 2f),
+            antiKeywords = setOf("send", "compose", "write", "draft")),
+        IntentDef(Intent.CHECK_SCHEDULE, mapOf("schedule" to 3f, "planned" to 2f, "today" to 1.5f, "agenda" to 2f, "appointments" to 2f),
+            antiKeywords = setOf("create", "add", "set", "open")),
+        IntentDef(Intent.NEXT_MEETING, mapOf("next" to 2f, "meeting" to 3f, "appointment" to 2f, "upcoming" to 2f, "event" to 1.5f),
+            antiKeywords = setOf("create", "add", "schedule", "song", "track")),
+        IntentDef(Intent.NEWS_UPDATE, mapOf("news" to 4f, "headlines" to 3f, "current" to 1f, "events" to 1.5f, "breaking" to 2f)),
+        IntentDef(Intent.SPORTS_SCORE, mapOf("sports" to 3f, "score" to 3f, "game" to 2f, "match" to 2f, "who" to 1f, "won" to 2f)),
+        IntentDef(Intent.STOCK_PRICE, mapOf("stock" to 4f, "market" to 2f, "price" to 2f, "portfolio" to 3f, "shares" to 2f)),
+        IntentDef(Intent.RECIPE_SEARCH, mapOf("recipe" to 4f, "cook" to 3f, "cooking" to 2f, "ingredients" to 2f, "dinner" to 1.5f),
+            requiresArg = "query"),
+        IntentDef(Intent.CLEAR_CACHE, mapOf("clear" to 2f, "cache" to 4f, "cached" to 3f, "cleanup" to 2f),
+            requiresArg = "name", antiKeywords = setOf("notification", "recent", "ram")),
+        IntentDef(Intent.FORCE_STOP_APP, mapOf("force" to 2f, "stop" to 2f, "kill" to 3f, "terminate" to 3f, "end" to 1.5f, "task" to 1.5f),
+            requiresArg = "name", antiKeywords = setOf("music", "video", "recording")),
+        IntentDef(Intent.DEFAULT_APP, mapOf("default" to 4f, "app" to 1.5f, "browser" to 1f, "launcher" to 2f),
+            antiKeywords = setOf("open")),
+        IntentDef(Intent.ZOOM_IN, mapOf("zoom" to 3f, "in" to 2f, "enlarge" to 3f, "magnify" to 2f, "bigger" to 1.5f),
+            antiKeywords = setOf("out", "text", "font")),
+        IntentDef(Intent.ZOOM_OUT, mapOf("zoom" to 3f, "out" to 2f, "shrink" to 3f, "smaller" to 1.5f),
+            antiKeywords = setOf("in", "text", "font")),
+        IntentDef(Intent.MAGNIFIER, mapOf("magnifier" to 4f, "magnifying" to 3f, "glass" to 1.5f, "magnification" to 3f)),
+        IntentDef(Intent.COLOR_FILTER, mapOf("color" to 2f, "filter" to 3f, "invert" to 3f, "grayscale" to 4f, "blind" to 2f)),
+        IntentDef(Intent.SHUFFLE_ON, mapOf("shuffle" to 4f, "on" to 1.5f, "enable" to 1.5f, "random" to 2f, "mix" to 1.5f),
+            antiKeywords = setOf("off", "disable", "stop")),
+        IntentDef(Intent.SHUFFLE_OFF, mapOf("shuffle" to 4f, "off" to 1.5f, "disable" to 1.5f, "order" to 1.5f, "sequential" to 2f),
+            antiKeywords = setOf("on", "enable", "start")),
+        IntentDef(Intent.REPEAT_ON, mapOf("repeat" to 3f, "loop" to 4f, "on" to 1.5f, "enable" to 1.5f),
+            antiKeywords = setOf("off", "disable", "stop", "again", "last")),
+        IntentDef(Intent.REPEAT_OFF, mapOf("repeat" to 3f, "loop" to 4f, "off" to 1.5f, "disable" to 1.5f, "stop" to 1f),
+            antiKeywords = setOf("on", "enable", "start", "again", "last")),
+        IntentDef(Intent.PLAY_PODCAST, mapOf("podcast" to 4f, "episode" to 2f, "listen" to 1f, "play" to 1f),
+            requiresArg = "query", antiKeywords = setOf("open", "app")),
+        IntentDef(Intent.OPEN_WHATSAPP_CHAT, mapOf("whatsapp" to 2f, "chat" to 3f, "conversation" to 2f, "open" to 1f),
+            requiresArg = "name", antiKeywords = setOf("send", "message")),
+        IntentDef(Intent.POST_STATUS, mapOf("post" to 2f, "status" to 3f, "story" to 3f, "update" to 1.5f),
+            antiKeywords = setOf("check", "system", "software")),
+        IntentDef(Intent.CHECK_UPDATE, mapOf("update" to 3f, "system" to 2f, "software" to 2f, "os" to 2f, "android" to 2f, "phone" to 1f),
+            antiKeywords = setOf("post", "status", "story")),
+        IntentDef(Intent.CLEAR_RAM, mapOf("ram" to 4f, "memory" to 2f, "boost" to 2f, "free" to 1.5f, "speed" to 1f, "performance" to 2f),
+            antiKeywords = setOf("storage", "space", "test")),
+        IntentDef(Intent.MORNING_ROUTINE, mapOf("morning" to 2f, "routine" to 3f, "briefing" to 3f, "daily" to 1.5f, "start" to 1f, "day" to 1.5f),
+            antiKeywords = setOf("good", "hello", "bedtime")),
+        IntentDef(Intent.BEDTIME_ROUTINE, mapOf("bedtime" to 4f, "sleep" to 2f, "wind" to 2f, "night" to 2f, "routine" to 2f, "bed" to 2f),
+            antiKeywords = setOf("morning", "good")),
+        IntentDef(Intent.PLAY_VIDEO, mapOf("play" to 1.5f, "video" to 3f, "watch" to 2f, "movie" to 3f, "film" to 2f, "stream" to 2f),
+            requiresArg = "query", antiKeywords = setOf("record", "call", "youtube")),
+        IntentDef(Intent.OPEN_MUSIC_APP, mapOf("music" to 2f, "app" to 1.5f, "spotify" to 4f, "player" to 2f, "open" to 1f),
+            antiKeywords = setOf("play", "pause", "next", "previous")),
+        IntentDef(Intent.CLOSE_APP, mapOf("close" to 3f, "app" to 2f, "exit" to 2f, "quit" to 2f, "shut" to 1.5f),
+            requiresArg = "name", antiKeywords = setOf("recent", "all", "notification")),
+        IntentDef(Intent.UNINSTALL_APP, mapOf("uninstall" to 4f, "remove" to 2f, "delete" to 2f, "app" to 1.5f, "rid" to 1.5f),
+            requiresArg = "name"),
+        IntentDef(Intent.ENABLE_ACCESSIBILITY, mapOf("accessibility" to 4f, "accessible" to 3f, "features" to 1f, "options" to 1f)),
+        IntentDef(Intent.SCREEN_READER, mapOf("talkback" to 4f, "screen" to 2f, "reader" to 3f, "voice" to 1.5f, "over" to 1f),
+            antiKeywords = setOf("record", "read", "aloud")),
+        IntentDef(Intent.CONNECT_WIFI_NETWORK, mapOf("connect" to 3f, "wifi" to 2f, "network" to 2f, "join" to 3f, "wireless" to 2f),
+            requiresArg = "name", antiKeywords = setOf("settings", "on", "off", "forget")),
+        IntentDef(Intent.FORGET_WIFI, mapOf("forget" to 4f, "wifi" to 2f, "network" to 2f, "remove" to 1.5f, "saved" to 1.5f),
+            antiKeywords = setOf("connect", "join")),
+        IntentDef(Intent.PAIR_BLUETOOTH, mapOf("pair" to 4f, "bluetooth" to 2f, "headphones" to 2f, "earbuds" to 2f, "speaker" to 1.5f, "airpods" to 2f),
+            antiKeywords = setOf("disconnect", "unpair")),
+        IntentDef(Intent.DISCONNECT_BLUETOOTH, mapOf("disconnect" to 4f, "unpair" to 4f, "bluetooth" to 2f, "headphones" to 1.5f),
+            antiKeywords = setOf("pair", "connect")),
+        IntentDef(Intent.SHOW_PASSWORD, mapOf("password" to 3f, "show" to 2f, "saved" to 2f, "wifi" to 1f, "reveal" to 2f, "view" to 1.5f),
+            antiKeywords = setOf("change", "set", "new", "update")),
+        IntentDef(Intent.CHANGE_PIN, mapOf("pin" to 3f, "password" to 2f, "change" to 2f, "new" to 1.5f, "update" to 1.5f, "reset" to 2f, "lock" to 1f),
+            antiKeywords = setOf("show", "reveal", "saved", "screen")),
+        IntentDef(Intent.OPEN_CLOCK, mapOf("clock" to 3f, "open" to 1.5f, "app" to 1f, "alarms" to 2f),
+            antiKeywords = setOf("time", "world", "what")),
+        IntentDef(Intent.WORLD_CLOCK, mapOf("world" to 3f, "clock" to 2f, "time" to 1.5f, "zone" to 3f, "international" to 2f),
+            antiKeywords = setOf("open")),
+        IntentDef(Intent.CALCULATE_TIP, mapOf("tip" to 4f, "gratuity" to 4f, "percent" to 1f, "bill" to 1.5f),
+            antiKeywords = setOf("percentage")),
+        IntentDef(Intent.CALCULATE_PERCENTAGE, mapOf("percentage" to 4f, "percent" to 2f, "of" to 0.5f),
+            antiKeywords = setOf("tip", "volume", "brightness", "battery")),
+        IntentDef(Intent.COUNT_DOWN, mapOf("countdown" to 4f, "count" to 2f, "down" to 1.5f, "backwards" to 2f),
+            antiKeywords = setOf("timer", "scroll")),
+        IntentDef(Intent.MOTIVATE_ME, mapOf("motivate" to 4f, "motivational" to 3f, "inspire" to 3f, "inspirational" to 3f, "encourage" to 2f, "quote" to 2f),
+            antiKeywords = setOf("joke")),
+        IntentDef(Intent.WHAT_SONG, mapOf("what" to 1f, "song" to 3f, "playing" to 2f, "listening" to 2f, "track" to 1.5f, "this" to 0.5f),
+            antiKeywords = setOf("play", "next", "previous", "skip")),
+        IntentDef(Intent.IDENTIFY_SONG, mapOf("shazam" to 4f, "identify" to 3f, "recognize" to 3f, "detect" to 2f, "tune" to 2f, "song" to 1f),
+            antiKeywords = setOf("play", "what")),
+        IntentDef(Intent.OPEN_PODCAST, mapOf("podcast" to 3f, "podcasts" to 3f, "open" to 1.5f, "app" to 1f, "browse" to 1.5f, "library" to 1.5f),
+            antiKeywords = setOf("play", "listen")),
     )
 
     // ── The main parse function ──────────────────────────────────────────────
@@ -581,26 +698,31 @@ object IntentEngine {
 
     fun helpText(): String = buildString {
         append("Here's what I can do:\n\n")
-        append("• Open any app, browser, gallery, contacts, calendar, maps, YouTube\n")
-        append("• Call, SMS, WhatsApp, email\n")
+        append("• Open any app, close, uninstall, force stop, clear cache\n")
+        append("• Call, video call, SMS, WhatsApp, email, voice note\n")
         append("• Flashlight, camera, selfie, record video, screen record\n")
-        append("• Play music — \"play Drake\"\n")
-        append("• Media: play, pause, next, previous\n")
+        append("• Play music, podcasts, videos — \"play Drake\"\n")
+        append("• Media: play, pause, next, previous, shuffle, repeat\n")
         append("• Volume up, down, mute, or set level\n")
         append("• Brightness up, down, or set level\n")
-        append("• Timer, alarm, stopwatch, reminders\n")
-        append("• Time, date, battery, weather, storage\n")
+        append("• Timer, alarm, stopwatch, countdown, reminders\n")
+        append("• Time, date, world clock, battery, weather, storage\n")
         append("• Silent, Do Not Disturb, dark mode, power saver\n")
-        append("• WiFi, Bluetooth, hotspot, GPS, NFC, airplane, rotation\n")
+        append("• WiFi connect/forget, Bluetooth pair/disconnect, hotspot\n")
+        append("• GPS, NFC, airplane mode, rotation lock\n")
         append("• Navigate, translate, define, spell words\n")
-        append("• Math, unit convert, currency convert\n")
-        append("• Web search, scan QR, speed test\n")
-        append("• Create events, notes, share text\n")
-        append("• Screenshot, scroll, split screen, home, back\n")
-        append("• Set wallpaper, font size, screen timeout\n")
-        append("• Flip coin, roll dice, random number, jokes\n")
-        append("• Read screen, clipboard, notifications\n")
-        append("• Restart, lock, find phone, cast screen\n")
+        append("• Math, tip, percentage, unit & currency convert\n")
+        append("• Web search, scan QR, speed test, news, sports, stocks\n")
+        append("• Create events, notes, share text, location, files\n")
+        append("• Screenshot, scroll, split screen, zoom, magnifier\n")
+        append("• Set wallpaper, font size, screen timeout, PIN\n")
+        append("• Check schedule, next meeting, system update\n")
+        append("• Morning & bedtime routines\n")
+        append("• Identify songs with Shazam, recipe search\n")
+        append("• Flip coin, roll dice, random number, jokes, motivation\n")
+        append("• Read screen, clipboard, notifications, emails\n")
+        append("• Accessibility, screen reader, color filter\n")
+        append("• Restart, lock, find phone, cast screen, clear RAM\n")
         append("• Rename me — \"change your name to Jarvis\"\n")
     }
 }
