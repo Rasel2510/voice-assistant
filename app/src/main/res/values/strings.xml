@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Vox</string>
+    <string name="accessibility_description">Vox voice assistant: performs actions you speak aloud — open apps, toggle settings, make calls and more, all on-device with no internet.</string>
+</resources>
