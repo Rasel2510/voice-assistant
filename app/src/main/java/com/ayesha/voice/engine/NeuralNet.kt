@@ -3,240 +3,523 @@ package com.ayesha.voice.engine
 import android.content.Context
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.sqrt
 import kotlin.random.Random
 
-/**
- * A tiny two-layer neural network that learns which voice commands map to which intents.
- * Runs entirely on-device, trains in microseconds, and gets smarter every time you use the app.
- *
- * Architecture:
- *   Input (bag of words, ~120 features)
- *   → Hidden (32 neurons, ReLU)
- *   → Output (one per intent, softmax)
- *
- * It starts with keyword-seeded weights so it works on the first use, then adjusts after every
- * command you give. Weights are saved to disk and persist across app restarts.
- */
 class NeuralNet private constructor(
     private val vocab: MutableList<String>,
     private val vocabIndex: MutableMap<String, Int>,
     private val intents: List<IntentEngine.Intent>,
-    private var weightsIH: Array<FloatArray>,  // input → hidden
-    private var biasH: FloatArray,
-    private var weightsHO: Array<FloatArray>,   // hidden → output
-    private var biasO: FloatArray,
+    private var w1: Array<FloatArray>, private var b1: FloatArray,
+    private var w2: Array<FloatArray>, private var b2: FloatArray,
+    private var w3: Array<FloatArray>, private var b3: FloatArray,
+    private var w4: Array<FloatArray>, private var b4: FloatArray,
     private var trainCount: Int,
+    private val replay: MutableList<Pair<String, Int>>,
 ) {
-    private val hiddenSize get() = biasH.size
-    private val outputSize get() = intents.size
+    private val outSize get() = intents.size
 
-    // ── Forward pass ─────────────────────────────────────────────────────────
+    private var mW1 = Array(w1.size) { FloatArray(H1) }
+    private var mB1 = FloatArray(H1)
+    private var mW2 = Array(H1) { FloatArray(H2) }
+    private var mB2 = FloatArray(H2)
+    private var mW3 = Array(H2) { FloatArray(H3) }
+    private var mB3 = FloatArray(H3)
+    private var mW4 = Array(H3) { FloatArray(outSize) }
+    private var mB4 = FloatArray(outSize)
 
-    data class Prediction(
-        val intent: IntentEngine.Intent,
-        val confidence: Float,
-        val allScores: FloatArray,
-    )
+    private val experts = ExpertRouter(intents)
+
+    data class Prediction(val intent: IntentEngine.Intent, val confidence: Float)
 
     fun predict(text: String): Prediction {
-        val input = textToFeatures(text)
-        val (_, output) = forward(input)
-        val bestIdx = output.indices.maxByOrNull { output[it] } ?: 0
-        return Prediction(intents[bestIdx], output[bestIdx], output)
+        val input = featurize(text, grow = false)
+        val activeFeatures = input.indices.filter { input[it] != 0f }
+        if (activeFeatures.isEmpty()) return Prediction(IntentEngine.Intent.UNKNOWN, 0f)
+
+        val activeDomains = experts.route(text, activeFeatures, vocabIndex)
+
+        val probs = sparseForward(input, activeFeatures, activeDomains)
+        val best = probs.indices.maxByOrNull { probs[it] } ?: 0
+
+        val replayVote = replayNearestVote(text)
+
+        var finalConf = probs[best]
+        var finalIdx = best
+        if (replayVote != null && replayVote.second > finalConf * 0.8f) {
+            val blended = FloatArray(outSize)
+            for (k in 0 until outSize) blended[k] = probs[k] * 0.7f + if (k == replayVote.first) replayVote.second * 0.3f else 0f
+            finalIdx = blended.indices.maxByOrNull { blended[it] } ?: best
+            finalConf = blended[finalIdx]
+        }
+
+        return Prediction(intents[finalIdx], finalConf)
     }
 
-    private fun forward(input: FloatArray): Pair<FloatArray, FloatArray> {
-        // Hidden layer: ReLU(input × weightsIH + biasH)
-        val hidden = FloatArray(hiddenSize)
-        for (j in 0 until hiddenSize) {
-            var sum = biasH[j]
-            for (i in input.indices) {
-                if (input[i] != 0f && i < weightsIH.size) {
-                    sum += input[i] * weightsIH[i][j]
-                }
-            }
-            hidden[j] = max(0f, sum) // ReLU
-        }
+    fun train(text: String, correct: IntentEngine.Intent) {
+        val idx = intents.indexOf(correct)
+        if (idx < 0) return
+        val lr = learningRate()
 
-        // Output layer: softmax(hidden × weightsHO + biasO)
-        val logits = FloatArray(outputSize)
-        for (k in 0 until outputSize) {
-            var sum = biasO[k]
-            for (j in 0 until hiddenSize) {
-                sum += hidden[j] * weightsHO[j][k]
-            }
-            logits[k] = sum
-        }
-
-        return hidden to softmax(logits)
-    }
-
-    // ── Training (online, one sample at a time) ──────────────────────────────
-
-    /**
-     * Train on one example: the user said [text] and the correct intent is [correctIntent].
-     * Does a single forward + backward pass with gradient descent. Fast enough to run inline
-     * after every command.
-     */
-    fun train(text: String, correctIntent: IntentEngine.Intent, learningRate: Float = 0.05f) {
-        val targetIdx = intents.indexOf(correctIntent)
-        if (targetIdx < 0) return
-
-        val input = textToFeatures(text)
-        val (hidden, output) = forward(input)
-
-        // Target: one-hot
-        val target = FloatArray(outputSize) { if (it == targetIdx) 1f else 0f }
-
-        // Output layer gradients (cross-entropy + softmax → simple: output - target)
-        val dOutput = FloatArray(outputSize) { output[it] - target[it] }
-
-        // Update output weights and biases
-        for (j in 0 until hiddenSize) {
-            for (k in 0 until outputSize) {
-                weightsHO[j][k] -= learningRate * hidden[j] * dOutput[k]
-            }
-        }
-        for (k in 0 until outputSize) {
-            biasO[k] -= learningRate * dOutput[k]
-        }
-
-        // Hidden layer gradients (backprop through ReLU)
-        val dHidden = FloatArray(hiddenSize)
-        for (j in 0 until hiddenSize) {
-            if (hidden[j] > 0f) { // ReLU derivative
-                var grad = 0f
-                for (k in 0 until outputSize) {
-                    grad += dOutput[k] * weightsHO[j][k]
-                }
-                dHidden[j] = grad
-            }
-        }
-
-        // Update input weights and biases
-        for (i in input.indices) {
-            if (input[i] != 0f && i < weightsIH.size) {
-                for (j in 0 until hiddenSize) {
-                    weightsIH[i][j] -= learningRate * input[i] * dHidden[j]
-                }
-            }
-        }
-        for (j in 0 until hiddenSize) {
-            biasH[j] -= learningRate * dHidden[j]
-        }
-
+        backward(text, idx, lr, dropout = true)
         trainCount++
+
+        if (replay.size >= MAX_REPLAY) replay.removeAt(Random.nextInt(replay.size / 2))
+        replay.add(text to idx)
+
+        val n = minOf(REPLAY_BATCH, replay.size - 1)
+        if (n > 0) {
+            for (ri in (0 until replay.size - 1).shuffled().take(n)) {
+                backward(replay[ri].first, replay[ri].second, lr * 0.5f, dropout = false)
+            }
+        }
     }
 
-    /** How many training steps have been done since creation. */
     val timesLearned: Int get() = trainCount
+    val isReady: Boolean get() = trainCount >= 3 || preloaded
 
-    // ── Feature extraction ───────────────────────────────────────────────────
+    // Sparse forward: only compute with non-zero input features and active neurons
+    private fun sparseForward(
+        input: FloatArray,
+        activeFeatures: List<Int>,
+        activeDomains: Set<Int>,
+    ): FloatArray {
+        // Layer 1: sparse — only sum columns for active input features
+        val h1 = FloatArray(H1)
+        for (j in 0 until H1) {
+            var s = b1[j]
+            for (i in activeFeatures) {
+                if (i < w1.size) s += input[i] * w1[i][j]
+            }
+            h1[j] = max(0f, s)
+        }
 
-    private fun textToFeatures(text: String): FloatArray {
-        val words = text.lowercase()
-            .replace(Regex("[^a-z0-9'\\s-]"), " ")
-            .split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
+        // Track which h1 neurons fired (non-zero)
+        val activeH1 = h1.indices.filter { h1[it] > 0f }
+
+        // Layer 2: skip dead h1 neurons
+        val h2 = FloatArray(H2)
+        for (j in 0 until H2) {
+            var s = b2[j]
+            for (i in activeH1) s += h1[i] * w2[i][j]
+            h2[j] = max(0f, s)
+        }
+
+        val activeH2 = h2.indices.filter { h2[it] > 0f }
+
+        // Layer 3: skip dead h2 neurons, only compute expert-relevant outputs
+        val h3 = FloatArray(H3)
+        for (j in 0 until H3) {
+            var s = b3[j]
+            for (i in activeH2) s += h2[i] * w3[i][j]
+            h3[j] = max(0f, s)
+        }
+
+        val activeH3 = h3.indices.filter { h3[it] > 0f }
+
+        // Output: only compute logits for active domain intents, rest get -20
+        val logits = FloatArray(outSize) { -20f }
+        for (k in 0 until outSize) {
+            if (activeDomains.isEmpty() || k in activeDomains) {
+                var s = b4[k]
+                for (j in activeH3) s += h3[j] * w4[j][k]
+                logits[k] = s
+            }
+        }
+        return softmax(logits)
+    }
+
+    // Replay-based nearest neighbor vote — a parallel agent
+    private fun replayNearestVote(text: String): Pair<Int, Float>? {
+        if (replay.size < 5) return null
+        val words = text.lowercase().split(Regex("\\s+")).toSet()
+        var bestScore = 0f
+        var bestIdx = -1
+        val sampleSize = minOf(replay.size, 50)
+        val sample = if (replay.size <= sampleSize) replay
+        else (0 until replay.size).shuffled().take(sampleSize).map { replay[it] }
+        for ((rText, rIdx) in sample) {
+            val rWords = rText.lowercase().split(Regex("\\s+")).toSet()
+            val overlap = words.intersect(rWords).size.toFloat()
+            val score = overlap / maxOf(words.union(rWords).size, 1).toFloat()
+            if (score > bestScore) { bestScore = score; bestIdx = rIdx }
+        }
+        return if (bestIdx >= 0 && bestScore > 0.3f) bestIdx to bestScore else null
+    }
+
+    private fun forward(input: FloatArray, dropMask1: BooleanArray? = null, dropMask2: BooleanArray? = null): Layers {
+        val h1 = FloatArray(H1)
+        for (j in 0 until H1) {
+            var s = b1[j]
+            for (i in input.indices) if (input[i] != 0f && i < w1.size) s += input[i] * w1[i][j]
+            h1[j] = if (dropMask1 != null && dropMask1[j]) 0f else max(0f, s)
+        }
+        val h2 = FloatArray(H2)
+        for (j in 0 until H2) {
+            var s = b2[j]
+            for (i in 0 until H1) s += h1[i] * w2[i][j]
+            h2[j] = if (dropMask2 != null && dropMask2[j]) 0f else max(0f, s)
+        }
+        val h3 = FloatArray(H3)
+        for (j in 0 until H3) {
+            var s = b3[j]
+            for (i in 0 until H2) s += h2[i] * w3[i][j]
+            h3[j] = max(0f, s)
+        }
+        val logits = FloatArray(outSize)
+        for (k in 0 until outSize) {
+            var s = b4[k]
+            for (j in 0 until H3) s += h3[j] * w4[j][k]
+            logits[k] = s
+        }
+        return Layers(h1, h2, h3, softmax(logits))
+    }
+
+    private data class Layers(val h1: FloatArray, val h2: FloatArray, val h3: FloatArray, val last: FloatArray)
+
+    private fun backward(text: String, targetIdx: Int, lr: Float, dropout: Boolean) {
+        val input = featurize(text, grow = true)
+        val dm1 = if (dropout) BooleanArray(H1) { Random.nextFloat() < DROP } else null
+        val dm2 = if (dropout) BooleanArray(H2) { Random.nextFloat() < DROP } else null
+        val (h1, h2, h3, output) = forward(input, dm1, dm2)
+
+        val dO = FloatArray(outSize) { output[it] - if (it == targetIdx) 1f else 0f }
+
+        for (j in 0 until H3) for (k in 0 until outSize) {
+            val g = h3[j] * dO[k]; mW4[j][k] = MOM * mW4[j][k] + lr * g; w4[j][k] -= mW4[j][k]
+        }
+        for (k in 0 until outSize) { mB4[k] = MOM * mB4[k] + lr * dO[k]; b4[k] -= mB4[k] }
+
+        val dH3 = FloatArray(H3)
+        for (j in 0 until H3) if (h3[j] > 0f) {
+            var g = 0f; for (k in 0 until outSize) g += dO[k] * w4[j][k]; dH3[j] = g
+        }
+
+        for (i in 0 until H2) for (j in 0 until H3) {
+            val g = h2[i] * dH3[j]; mW3[i][j] = MOM * mW3[i][j] + lr * g; w3[i][j] -= mW3[i][j]
+        }
+        for (j in 0 until H3) { mB3[j] = MOM * mB3[j] + lr * dH3[j]; b3[j] -= mB3[j] }
+
+        val dH2 = FloatArray(H2)
+        for (i in 0 until H2) if (h2[i] > 0f && (dm2 == null || !dm2[i])) {
+            var g = 0f; for (j in 0 until H3) g += dH3[j] * w3[i][j]; dH2[i] = g
+        }
+
+        for (i in 0 until H1) for (j in 0 until H2) {
+            val g = h1[i] * dH2[j]; mW2[i][j] = MOM * mW2[i][j] + lr * g; w2[i][j] -= mW2[i][j]
+        }
+        for (j in 0 until H2) { mB2[j] = MOM * mB2[j] + lr * dH2[j]; b2[j] -= mB2[j] }
+
+        val dH1 = FloatArray(H1)
+        for (i in 0 until H1) if (h1[i] > 0f && (dm1 == null || !dm1[i])) {
+            var g = 0f; for (j in 0 until H2) g += dH2[j] * w2[i][j]; dH1[i] = g
+        }
+
+        for (i in input.indices) if (input[i] != 0f && i < w1.size && i < mW1.size) {
+            for (j in 0 until H1) {
+                val g = input[i] * dH1[j]; mW1[i][j] = MOM * mW1[i][j] + lr * g; w1[i][j] -= mW1[i][j]
+            }
+        }
+        for (j in 0 until H1) { mB1[j] = MOM * mB1[j] + lr * dH1[j]; b1[j] -= mB1[j] }
+    }
+
+    private fun learningRate(): Float {
+        val decay = (trainCount.toFloat() / 500f).coerceAtMost(1f)
+        return 0.05f - 0.03f * decay
+    }
+
+    private fun featurize(text: String, grow: Boolean): FloatArray {
+        val words = text.lowercase().replace(Regex("[^a-z0-9'\\s-]"), " ")
+            .split(Regex("\\s+")).filter { it.isNotBlank() }
+        val tokens = mutableListOf<String>()
+        tokens.addAll(words)
+        for (i in 0 until words.size - 1) tokens.add("${words[i]}_${words[i + 1]}")
+
+        if (grow) for (token in tokens) {
+            if (token !in vocabIndex && vocab.size < MAX_VOCAB) {
+                val idx = vocab.size; vocab.add(token); vocabIndex[token] = idx
+                w1 = w1 + arrayOf(FloatArray(H1) { xavier(1, H1) })
+                mW1 = mW1 + arrayOf(FloatArray(H1))
+            }
+        }
 
         val features = FloatArray(vocab.size)
-        for (word in words) {
-            val idx = vocabIndex[word]
-            if (idx != null) {
-                features[idx] = 1f
-            } else if (vocab.size < MAX_VOCAB) {
-                // Grow vocabulary: add this new word
-                val newIdx = vocab.size
-                vocab.add(word)
-                vocabIndex[word] = newIdx
-                // Expand weight matrix for the new input neuron
-                weightsIH = Array(newIdx + 1) { i ->
-                    if (i < weightsIH.size) weightsIH[i]
-                    else FloatArray(hiddenSize) { Random.nextFloat() * 0.1f - 0.05f }
-                }
-                val expanded = FloatArray(newIdx + 1)
-                features.copyInto(expanded)
-                expanded[newIdx] = 1f
-                return expanded
-            }
-        }
+        for (token in tokens) { val i = vocabIndex[token]; if (i != null && i < features.size) features[i] = 1f }
         return features
     }
 
-    // ── Persistence ──────────────────────────────────────────────────────────
-
     fun save(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        prefs.putInt("version", 1)
-        prefs.putInt("train_count", trainCount)
-        prefs.putInt("vocab_size", vocab.size)
-        prefs.putString("vocab", vocab.joinToString("\n"))
-        prefs.putInt("hidden_size", hiddenSize)
-
-        // Flatten weight matrices to strings
-        prefs.putString("wih", weightsIH.joinToString("|") { it.joinToString(",") })
-        prefs.putString("bh", biasH.joinToString(","))
-        prefs.putString("who", weightsHO.joinToString("|") { it.joinToString(",") })
-        prefs.putString("bo", biasO.joinToString(","))
-        prefs.apply()
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        p.putInt("v", 5); p.putInt("tc", trainCount)
+        p.putString("vocab", vocab.joinToString("\n"))
+        p.putString("w1", flat(w1)); p.putString("b1", fa(b1))
+        p.putString("w2", flat(w2)); p.putString("b2", fa(b2))
+        p.putString("w3", flat(w3)); p.putString("b3", fa(b3))
+        p.putString("w4", flat(w4)); p.putString("b4", fa(b4))
+        p.putString("rp", replay.joinToString("\n") { "${it.second}|${it.first}" })
+        p.apply()
     }
 
     companion object {
-        private const val PREFS = "neural_net"
-        private const val HIDDEN = 32
-        private const val MAX_VOCAB = 300
+        private const val PREFS = "neural_v6"
+        const val H1 = 768
+        const val H2 = 384
+        const val H3 = 128
+        private const val MAX_VOCAB = 1200
+        private const val MAX_REPLAY = 500
+        private const val REPLAY_BATCH = 8
+        private const val MOM = 0.9f
+        private const val DROP = 0.10f
+        private var preloaded = false
 
-        /** Load a trained network from disk, or create a fresh one seeded with keyword knowledge. */
         fun load(context: Context): NeuralNet {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (prefs.getInt("version", 0) == 1) {
-                return try { loadFromPrefs(prefs) } catch (_: Exception) { createSeeded() }
+            if (prefs.getInt("v", 0) == 5) {
+                return try { restore(prefs) } catch (_: Exception) { loadPretrained(context) }
             }
-            return createSeeded()
+            return loadPretrained(context)
         }
 
-        private fun loadFromPrefs(prefs: android.content.SharedPreferences): NeuralNet {
-            val vocabList = prefs.getString("vocab", "")!!.split("\n").toMutableList()
-            val vocabIdx = mutableMapOf<String, Int>()
-            vocabList.forEachIndexed { i, w -> vocabIdx[w] = i }
-            val hiddenSize = prefs.getInt("hidden_size", HIDDEN)
+        private fun loadPretrained(context: Context): NeuralNet {
+            return try {
+                val raw = context.resources.openRawResource(
+                    context.resources.getIdentifier("pretrained", "raw", context.packageName),
+                ).bufferedReader().readText()
+                val net = parsePretrained(raw)
+                preloaded = true
+                net
+            } catch (_: Exception) {
+                blank()
+            }
+        }
+
+        private fun parsePretrained(raw: String): NeuralNet {
+            val sections = raw.split(Regex("---[A-Z0-9_]+---\n?"))
+            val vocabList = sections[0].trim().split("\n").filter { it.isNotEmpty() }.toMutableList()
+            val vocabIdx = mutableMapOf<String, Int>().also { m -> vocabList.forEachIndexed { i, w -> m[w] = i } }
             val intents = IntentEngine.Intent.entries.filter { it != IntentEngine.Intent.UNKNOWN }
-
-            val wih = prefs.getString("wih", "")!!.split("|").map {
-                it.split(",").map { v -> v.toFloat() }.toFloatArray()
-            }.toTypedArray()
-            val bh = prefs.getString("bh", "")!!.split(",").map { it.toFloat() }.toFloatArray()
-            val who = prefs.getString("who", "")!!.split("|").map {
-                it.split(",").map { v -> v.toFloat() }.toFloatArray()
-            }.toTypedArray()
-            val bo = prefs.getString("bo", "")!!.split(",").map { it.toFloat() }.toFloatArray()
-            val tc = prefs.getInt("train_count", 0)
-
-            return NeuralNet(vocabList, vocabIdx, intents, wih, bh, who, bo, tc)
+            val w1 = mat(sections[1].trim()); val b1 = arr(sections[2].trim())
+            val w2 = mat(sections[3].trim()); val b2 = arr(sections[4].trim())
+            val w3 = mat(sections[5].trim()); val b3 = arr(sections[6].trim())
+            val w4 = mat(sections[7].trim()); val b4 = arr(sections[8].trim())
+            return NeuralNet(vocabList, vocabIdx, intents, w1, b1, w2, b2, w3, b3, w4, b4, 0, mutableListOf())
         }
 
-        /**
-         * Create a blank network. It starts knowing nothing — the keyword engine handles
-         * commands until this network has learned enough from the user's real usage.
-         */
-        private fun createSeeded(): NeuralNet {
+        private fun restore(prefs: android.content.SharedPreferences): NeuralNet {
+            val vl = prefs.getString("vocab", "")!!.split("\n").filter { it.isNotEmpty() }.toMutableList()
+            val vi = mutableMapOf<String, Int>().also { m -> vl.forEachIndexed { i, w -> m[w] = i } }
             val intents = IntentEngine.Intent.entries.filter { it != IntentEngine.Intent.UNKNOWN }
-            val vocab = mutableListOf<String>()
-            val vocabIdx = mutableMapOf<String, Int>()
-
-            val wih = arrayOf<FloatArray>()
-            val bh = FloatArray(HIDDEN) { 0.01f }
-            val who = Array(HIDDEN) { FloatArray(intents.size) { Random.nextFloat() * 0.1f - 0.05f } }
-            val bo = FloatArray(intents.size) { 0f }
-
-            return NeuralNet(vocab, vocabIdx, intents, wih, bh, who, bo, 0)
+            val w1 = mat(prefs.getString("w1", "")!!); val b1 = arr(prefs.getString("b1", "")!!)
+            val w2 = mat(prefs.getString("w2", "")!!); val b2 = arr(prefs.getString("b2", "")!!)
+            val w3 = mat(prefs.getString("w3", "")!!); val b3 = arr(prefs.getString("b3", "")!!)
+            val w4 = mat(prefs.getString("w4", "")!!); val b4 = arr(prefs.getString("b4", "")!!)
+            val tc = prefs.getInt("tc", 0)
+            val rp = mutableListOf<Pair<String, Int>>()
+            prefs.getString("rp", "")?.split("\n")?.forEach { line ->
+                val pipe = line.indexOf('|')
+                if (pipe > 0) {
+                    val idx = line.substring(0, pipe).toIntOrNull()
+                    val txt = line.substring(pipe + 1)
+                    if (idx != null && txt.isNotBlank()) rp.add(txt to idx)
+                }
+            }
+            preloaded = false
+            return NeuralNet(vl, vi, intents, w1, b1, w2, b2, w3, b3, w4, b4, tc, rp)
         }
 
+        fun blank(): NeuralNet {
+            val intents = IntentEngine.Intent.entries.filter { it != IntentEngine.Intent.UNKNOWN }
+            return NeuralNet(
+                mutableListOf(), mutableMapOf(), intents,
+                arrayOf(), FloatArray(H1) { 0.01f },
+                Array(H1) { FloatArray(H2) { xavier(H1, H2) } }, FloatArray(H2) { 0.01f },
+                Array(H2) { FloatArray(H3) { xavier(H2, H3) } }, FloatArray(H3) { 0.01f },
+                Array(H3) { FloatArray(intents.size) { xavier(H3, intents.size) } }, FloatArray(intents.size),
+                0, mutableListOf(),
+            )
+        }
+
+        private fun xavier(fi: Int, fo: Int): Float {
+            val l = sqrt(6f / (fi + fo)); return Random.nextFloat() * 2f * l - l
+        }
         private fun softmax(logits: FloatArray): FloatArray {
-            val max = logits.max()
-            val exps = FloatArray(logits.size) { exp((logits[it] - max).coerceIn(-20f, 20f)) }
-            val sum = exps.sum()
-            return FloatArray(exps.size) { exps[it] / sum }
+            val mx = logits.max()
+            val exps = FloatArray(logits.size) { exp((logits[it] - mx).coerceIn(-20f, 20f)) }
+            val sum = exps.sum(); return FloatArray(exps.size) { exps[it] / sum }
         }
+        private fun flat(m: Array<FloatArray>) = m.joinToString("|") { it.joinToString(",") }
+        private fun fa(a: FloatArray) = a.joinToString(",")
+        private fun mat(s: String): Array<FloatArray> {
+            if (s.isBlank()) return arrayOf()
+            return s.split("|").map { r -> r.split(",").map { it.toFloat() }.toFloatArray() }.toTypedArray()
+        }
+        private fun arr(s: String): FloatArray {
+            if (s.isBlank()) return floatArrayOf()
+            return s.split(",").map { it.toFloat() }.toFloatArray()
+        }
+    }
+}
+
+/**
+ * Parallel expert router: lightweight domain classifier that determines
+ * which output intents are relevant, so the network only computes those paths.
+ * Five expert domains run in parallel — each checks for its own signal words.
+ */
+class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
+
+    private data class Expert(
+        val name: String,
+        val signals: Set<String>,
+        val intentIndices: Set<Int>,
+    )
+
+    private val experts: List<Expert>
+
+    init {
+        val idx = { intent: IntentEngine.Intent -> intents.indexOf(intent) }
+        experts = listOf(
+            Expert("app_nav", setOf(
+                "open","launch","start","run","app","home","back","recent",
+                "exit","switch","recents","multitask","load","fire","scroll",
+                "swipe","panel","notification","shade","quick","toggles",
+                "files","downloads","documents","file","manager","camera",
+            ), setOf(
+                idx(IntentEngine.Intent.OPEN_APP),
+                idx(IntentEngine.Intent.GO_HOME),
+                idx(IntentEngine.Intent.GO_BACK),
+                idx(IntentEngine.Intent.RECENT_APPS),
+                idx(IntentEngine.Intent.SCROLL_DOWN),
+                idx(IntentEngine.Intent.SCROLL_UP),
+                idx(IntentEngine.Intent.OPEN_CAMERA),
+                idx(IntentEngine.Intent.OPEN_FILE_MANAGER),
+                idx(IntentEngine.Intent.QUICK_SETTINGS),
+                idx(IntentEngine.Intent.NOTIFICATION_PANEL),
+                idx(IntentEngine.Intent.LOCK_SCREEN),
+            ).filter { it >= 0 }.toSet()),
+
+            Expert("media", setOf(
+                "play","pause","stop","music","song","track","skip","next",
+                "previous","volume","louder","quieter","mute","sound",
+                "forward","rewind","resume","unpause","halt","audio","media",
+                "listen","shuffle","artist","album","playlist","percent",
+                "level","silent","vibrate","ringer","record","video","film",
+            ), setOf(
+                idx(IntentEngine.Intent.MEDIA_PLAY),
+                idx(IntentEngine.Intent.MEDIA_PAUSE),
+                idx(IntentEngine.Intent.MEDIA_NEXT),
+                idx(IntentEngine.Intent.MEDIA_PREVIOUS),
+                idx(IntentEngine.Intent.VOLUME_UP),
+                idx(IntentEngine.Intent.VOLUME_DOWN),
+                idx(IntentEngine.Intent.VOLUME_MUTE),
+                idx(IntentEngine.Intent.PLAY_MUSIC),
+                idx(IntentEngine.Intent.SET_VOLUME_LEVEL),
+                idx(IntentEngine.Intent.SILENT_MODE),
+                idx(IntentEngine.Intent.RECORD_VIDEO),
+            ).filter { it >= 0 }.toSet()),
+
+            Expert("device", setOf(
+                "flashlight","torch","brightness","bright","dim","light","flash",
+                "screen","timeout","display","wifi","bluetooth","battery",
+                "charge","power","wireless","settings","setting",
+                "dnd","disturb","airplane","flight","rotation","rotate","portrait",
+                "hotspot","tethering","dark","night","mode","theme",
+                "location","gps","font","text","bigger","smaller","size",
+                "cast","mirror","chromecast","tv","find","locate","lost",
+                "saver","saving","lock",
+            ), setOf(
+                idx(IntentEngine.Intent.FLASHLIGHT_ON),
+                idx(IntentEngine.Intent.FLASHLIGHT_OFF),
+                idx(IntentEngine.Intent.BRIGHTNESS_UP),
+                idx(IntentEngine.Intent.BRIGHTNESS_DOWN),
+                idx(IntentEngine.Intent.SCREEN_TIMEOUT),
+                idx(IntentEngine.Intent.WIFI_SETTINGS),
+                idx(IntentEngine.Intent.BLUETOOTH_SETTINGS),
+                idx(IntentEngine.Intent.BATTERY),
+                idx(IntentEngine.Intent.OPEN_SETTINGS),
+                idx(IntentEngine.Intent.SCREENSHOT),
+                idx(IntentEngine.Intent.DND_ON),
+                idx(IntentEngine.Intent.DND_OFF),
+                idx(IntentEngine.Intent.AIRPLANE_MODE),
+                idx(IntentEngine.Intent.ROTATION_LOCK),
+                idx(IntentEngine.Intent.HOTSPOT_TOGGLE),
+                idx(IntentEngine.Intent.DARK_MODE),
+                idx(IntentEngine.Intent.POWER_SAVE),
+                idx(IntentEngine.Intent.LOCATION_TOGGLE),
+                idx(IntentEngine.Intent.FONT_SIZE_UP),
+                idx(IntentEngine.Intent.FONT_SIZE_DOWN),
+                idx(IntentEngine.Intent.CAST_SCREEN),
+                idx(IntentEngine.Intent.FIND_PHONE),
+                idx(IntentEngine.Intent.APP_INFO),
+            ).filter { it >= 0 }.toSet()),
+
+            Expert("comms", setOf(
+                "call","ring","dial","phone","message","text","sms","send",
+                "whatsapp","contact","notification","notifications","alert",
+                "clear","dismiss","email","mail","compose","draft",
+            ), setOf(
+                idx(IntentEngine.Intent.CALL),
+                idx(IntentEngine.Intent.SEND_SMS),
+                idx(IntentEngine.Intent.SEND_WHATSAPP),
+                idx(IntentEngine.Intent.READ_NOTIFICATIONS),
+                idx(IntentEngine.Intent.CLEAR_NOTIFICATIONS),
+                idx(IntentEngine.Intent.SEND_EMAIL),
+            ).filter { it >= 0 }.toSet()),
+
+            Expert("utility", setOf(
+                "timer","alarm","time","countdown","wake","clock","help",
+                "commands","rename","name","change","what","how","set",
+                "date","today","day","remind","reminder","remember",
+                "calculate","math","plus","minus","times","divided",
+                "search","google","look","find","web",
+                "navigate","directions","maps","route","photo","selfie","picture",
+                "weather","forecast","temperature","rain",
+                "translate","translation","language","define","definition","meaning",
+                "convert","mile","kilometer","dollar","euro","currency","unit",
+                "scan","qr","barcode","stopwatch","clipboard","copied","paste",
+            ), setOf(
+                idx(IntentEngine.Intent.SET_TIMER),
+                idx(IntentEngine.Intent.SET_ALARM),
+                idx(IntentEngine.Intent.WHAT_TIME),
+                idx(IntentEngine.Intent.WHATS_DATE),
+                idx(IntentEngine.Intent.HELP),
+                idx(IntentEngine.Intent.CHANGE_NAME),
+                idx(IntentEngine.Intent.SET_REMINDER),
+                idx(IntentEngine.Intent.DO_MATH),
+                idx(IntentEngine.Intent.WEB_SEARCH),
+                idx(IntentEngine.Intent.NAVIGATE),
+                idx(IntentEngine.Intent.TAKE_PHOTO),
+                idx(IntentEngine.Intent.WEATHER),
+                idx(IntentEngine.Intent.TRANSLATE),
+                idx(IntentEngine.Intent.DEFINE_WORD),
+                idx(IntentEngine.Intent.SCAN_QR),
+                idx(IntentEngine.Intent.STOPWATCH),
+                idx(IntentEngine.Intent.CLIPBOARD_READ),
+                idx(IntentEngine.Intent.CURRENCY_CONVERT),
+                idx(IntentEngine.Intent.UNIT_CONVERT),
+            ).filter { it >= 0 }.toSet()),
+        )
+    }
+
+    fun route(text: String, activeFeatures: List<Int>, vocabIndex: Map<String, Int>): Set<Int> {
+        val words = text.lowercase().replace(Regex("[^a-z0-9'\\s-]"), " ")
+            .split(Regex("\\s+")).filter { it.isNotBlank() }.toSet()
+        val bigrams = mutableSetOf<String>()
+        val wordList = words.toList()
+        for (i in 0 until wordList.size - 1) bigrams.add("${wordList[i]}_${wordList[i + 1]}")
+        val allTokens = words + bigrams
+
+        val scores = experts.map { expert ->
+            allTokens.count { it in expert.signals }
+        }
+
+        val active = mutableSetOf<Int>()
+        val maxScore = scores.max()
+        if (maxScore == 0) return emptySet()
+
+        for (i in experts.indices) {
+            if (scores[i] > 0) active.addAll(experts[i].intentIndices)
+        }
+
+        return active
     }
 }

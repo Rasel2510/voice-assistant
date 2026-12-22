@@ -28,12 +28,50 @@ object IntentEngine {
         VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE,
         BRIGHTNESS_UP, BRIGHTNESS_DOWN,
         SET_TIMER, SET_ALARM,
-        WHAT_TIME, BATTERY,
+        WHAT_TIME, WHATS_DATE, BATTERY,
         WIFI_SETTINGS, BLUETOOTH_SETTINGS,
         SEND_SMS, SEND_WHATSAPP,
         SCREEN_TIMEOUT, OPEN_SETTINGS,
         SCREENSHOT, GO_HOME, GO_BACK, RECENT_APPS,
-        READ_NOTIFICATIONS, HELP,
+        READ_NOTIFICATIONS, CLEAR_NOTIFICATIONS,
+        DND_ON, DND_OFF,
+        AIRPLANE_MODE,
+        TAKE_PHOTO,
+        NAVIGATE,
+        SET_REMINDER,
+        DO_MATH,
+        WEB_SEARCH,
+        ROTATION_LOCK,
+        PLAY_MUSIC,
+        WEATHER,
+        SEND_EMAIL,
+        HOTSPOT_TOGGLE,
+        DARK_MODE,
+        POWER_SAVE,
+        LOCATION_TOGGLE,
+        SET_VOLUME_LEVEL,
+        SCAN_QR,
+        STOPWATCH,
+        SILENT_MODE,
+        TRANSLATE,
+        DEFINE_WORD,
+        RECORD_VIDEO,
+        SCROLL_DOWN,
+        SCROLL_UP,
+        OPEN_CAMERA,
+        CLIPBOARD_READ,
+        CURRENCY_CONVERT,
+        UNIT_CONVERT,
+        FIND_PHONE,
+        LOCK_SCREEN,
+        APP_INFO,
+        CAST_SCREEN,
+        FONT_SIZE_UP,
+        FONT_SIZE_DOWN,
+        OPEN_FILE_MANAGER,
+        QUICK_SETTINGS,
+        NOTIFICATION_PANEL,
+        HELP, CHANGE_NAME,
         UNKNOWN,
     }
 
@@ -141,6 +179,150 @@ object IntentEngine {
 
         // ── Help ──
         IntentDef(Intent.HELP, mapOf("help" to 4f)),
+
+        // ── Change wake word ──
+        IntentDef(Intent.CHANGE_NAME, mapOf("rename" to 4f, "name" to 2f, "change" to 2f, "yourself" to 1f, "called" to 1.5f),
+            requiresArg = "newname", antiKeywords = setOf("open", "settings", "app")),
+
+        // ── Date ──
+        IntentDef(Intent.WHATS_DATE, mapOf("date" to 3f, "today" to 2f, "day" to 1.5f, "what" to 0.5f),
+            antiKeywords = setOf("settings", "set")),
+
+        // ── Clear notifications ──
+        IntentDef(Intent.CLEAR_NOTIFICATIONS, mapOf("clear" to 2f, "dismiss" to 2f, "notifications" to 2f, "notification" to 2f, "remove" to 1f)),
+
+        // ── Do Not Disturb ──
+        IntentDef(Intent.DND_ON, mapOf("disturb" to 3f, "dnd" to 4f, "on" to 1f, "enable" to 1.5f, "silent" to 1f),
+            antiKeywords = setOf("off", "disable")),
+        IntentDef(Intent.DND_OFF, mapOf("disturb" to 3f, "dnd" to 4f, "off" to 1f, "disable" to 1.5f),
+            antiKeywords = setOf("on", "enable")),
+
+        // ── Airplane mode ──
+        IntentDef(Intent.AIRPLANE_MODE, mapOf("airplane" to 4f, "flight" to 3f, "mode" to 1f)),
+
+        // ── Take photo ──
+        IntentDef(Intent.TAKE_PHOTO, mapOf("photo" to 3f, "selfie" to 4f, "picture" to 3f, "camera" to 1f, "take" to 1f),
+            antiKeywords = setOf("open")),
+
+        // ── Navigate ──
+        IntentDef(Intent.NAVIGATE, mapOf("navigate" to 4f, "directions" to 3f, "maps" to 2f, "route" to 2f),
+            requiresArg = "query"),
+
+        // ── Reminder ──
+        IntentDef(Intent.SET_REMINDER, mapOf("reminder" to 4f, "remind" to 3f, "remember" to 2f, "set" to 0.5f),
+            requiresArg = "query"),
+
+        // ── Math ──
+        IntentDef(Intent.DO_MATH, mapOf("calculate" to 4f, "math" to 3f, "plus" to 2f, "minus" to 2f, "times" to 2f, "divided" to 2f, "multiply" to 2f),
+            requiresArg = "query"),
+
+        // ── Web search ──
+        IntentDef(Intent.WEB_SEARCH, mapOf("search" to 3f, "google" to 3f, "look" to 1.5f, "find" to 1.5f, "web" to 2f),
+            requiresArg = "query", antiKeywords = setOf("app", "contact")),
+
+        // ── Rotation lock ──
+        IntentDef(Intent.ROTATION_LOCK, mapOf("rotation" to 4f, "rotate" to 3f, "orientation" to 3f, "portrait" to 2f, "landscape" to 2f, "lock" to 1f)),
+
+        // ── Play music ──
+        IntentDef(Intent.PLAY_MUSIC, mapOf("play" to 2f, "music" to 2f, "song" to 2f, "artist" to 2f, "album" to 2f, "listen" to 1.5f, "shuffle" to 2f),
+            requiresArg = "query", antiKeywords = setOf("video", "game")),
+
+        // ── Weather ──
+        IntentDef(Intent.WEATHER, mapOf("weather" to 4f, "forecast" to 3f, "temperature" to 3f, "rain" to 2f, "sunny" to 2f, "cold" to 1f, "hot" to 1f)),
+
+        // ── Email ──
+        IntentDef(Intent.SEND_EMAIL, mapOf("email" to 3f, "mail" to 2f, "send" to 1f, "compose" to 2f, "draft" to 1.5f),
+            requiresArg = "query", antiKeywords = setOf("gmail")),
+
+        // ── Hotspot ──
+        IntentDef(Intent.HOTSPOT_TOGGLE, mapOf("hotspot" to 4f, "tethering" to 3f, "tether" to 3f, "mobile" to 1f, "share" to 0.5f)),
+
+        // ── Dark mode ──
+        IntentDef(Intent.DARK_MODE, mapOf("dark" to 3f, "night" to 2f, "mode" to 1.5f, "theme" to 2f, "light" to 1.5f),
+            antiKeywords = setOf("flashlight", "flash", "torch")),
+
+        // ── Power save ──
+        IntentDef(Intent.POWER_SAVE, mapOf("battery" to 1.5f, "saver" to 3f, "power" to 2f, "saving" to 2.5f, "low" to 1f, "mode" to 1f),
+            antiKeywords = setOf("percent", "level", "charge")),
+
+        // ── Location ──
+        IntentDef(Intent.LOCATION_TOGGLE, mapOf("location" to 3f, "gps" to 4f, "tracking" to 1.5f),
+            antiKeywords = setOf("navigate", "directions", "settings")),
+
+        // ── Set volume level ──
+        IntentDef(Intent.SET_VOLUME_LEVEL, mapOf("volume" to 2f, "set" to 1.5f, "percent" to 2f, "level" to 2f),
+            requiresArg = "number", antiKeywords = setOf("up", "down", "mute")),
+
+        // ── Scan QR ──
+        IntentDef(Intent.SCAN_QR, mapOf("scan" to 3f, "qr" to 4f, "barcode" to 3f, "code" to 1.5f)),
+
+        // ── Stopwatch ──
+        IntentDef(Intent.STOPWATCH, mapOf("stopwatch" to 4f, "stop" to 1f, "watch" to 1f, "lap" to 2f, "chronometer" to 3f),
+            antiKeywords = setOf("pause", "music", "video")),
+
+        // ── Silent mode ──
+        IntentDef(Intent.SILENT_MODE, mapOf("silent" to 3f, "vibrate" to 3f, "ringer" to 2f, "ring" to 1f, "mode" to 1f),
+            antiKeywords = setOf("call", "phone", "flashlight")),
+
+        // ── Translate ──
+        IntentDef(Intent.TRANSLATE, mapOf("translate" to 4f, "translation" to 3f, "say" to 0.5f, "language" to 1.5f),
+            requiresArg = "query"),
+
+        // ── Define word ──
+        IntentDef(Intent.DEFINE_WORD, mapOf("define" to 4f, "definition" to 3f, "meaning" to 3f, "means" to 2f, "dictionary" to 2f),
+            requiresArg = "query"),
+
+        // ── Record video ──
+        IntentDef(Intent.RECORD_VIDEO, mapOf("record" to 3f, "video" to 3f, "film" to 2f, "recording" to 2f),
+            antiKeywords = setOf("screen", "audio", "voice")),
+
+        // ── Scroll ──
+        IntentDef(Intent.SCROLL_DOWN, mapOf("scroll" to 3f, "down" to 3f, "swipe" to 1.5f), antiKeywords = setOf("up")),
+        IntentDef(Intent.SCROLL_UP, mapOf("scroll" to 3f, "up" to 3f, "swipe" to 1.5f), antiKeywords = setOf("down")),
+
+        // ── Open camera ──
+        IntentDef(Intent.OPEN_CAMERA, mapOf("camera" to 3f, "open" to 2f),
+            antiKeywords = setOf("take", "photo", "picture", "selfie", "snap", "record", "video")),
+
+        // ── Clipboard ──
+        IntentDef(Intent.CLIPBOARD_READ, mapOf("clipboard" to 4f, "copied" to 3f, "paste" to 2f, "copy" to 2f, "clip" to 2f)),
+
+        // ── Currency convert ──
+        IntentDef(Intent.CURRENCY_CONVERT, mapOf("convert" to 2f, "dollar" to 3f, "euro" to 3f, "yen" to 3f, "pound" to 2f, "rupee" to 3f, "currency" to 3f, "exchange" to 2.5f),
+            requiresArg = "query"),
+
+        // ── Unit convert ──
+        IntentDef(Intent.UNIT_CONVERT, mapOf("convert" to 2f, "mile" to 3f, "kilometer" to 3f, "fahrenheit" to 3f, "celsius" to 3f, "inch" to 2f, "centimeter" to 2f, "pound" to 1f, "kilogram" to 2f, "ounce" to 2f, "gram" to 2f, "liter" to 2f, "gallon" to 2f, "feet" to 2f, "meter" to 2f),
+            requiresArg = "query"),
+
+        // ── Find phone ──
+        IntentDef(Intent.FIND_PHONE, mapOf("find" to 2f, "phone" to 2f, "where" to 1.5f, "ring" to 1.5f, "locate" to 3f, "lost" to 2f),
+            antiKeywords = setOf("app", "contact", "web")),
+
+        // ── Lock screen ──
+        IntentDef(Intent.LOCK_SCREEN, mapOf("lock" to 3f, "screen" to 2f, "sleep" to 1.5f, "device" to 1f),
+            antiKeywords = setOf("rotation", "timeout", "settings")),
+
+        // ── App info ──
+        IntentDef(Intent.APP_INFO, mapOf("info" to 3f, "information" to 3f, "details" to 2f, "uninstall" to 3f, "app" to 1.5f, "about" to 1f),
+            requiresArg = "name", antiKeywords = setOf("open", "settings")),
+
+        // ── Cast screen ──
+        IntentDef(Intent.CAST_SCREEN, mapOf("cast" to 4f, "mirror" to 3f, "screen" to 1.5f, "chromecast" to 3f, "tv" to 2f, "wireless" to 1f, "display" to 1f)),
+
+        // ── Font size ──
+        IntentDef(Intent.FONT_SIZE_UP, mapOf("font" to 3f, "text" to 2f, "bigger" to 3f, "larger" to 3f, "size" to 1.5f, "increase" to 1.5f), antiKeywords = setOf("smaller", "decrease")),
+        IntentDef(Intent.FONT_SIZE_DOWN, mapOf("font" to 3f, "text" to 2f, "smaller" to 3f, "size" to 1.5f, "decrease" to 1.5f, "tiny" to 2f), antiKeywords = setOf("bigger", "larger", "increase")),
+
+        // ── File manager ──
+        IntentDef(Intent.OPEN_FILE_MANAGER, mapOf("files" to 3f, "file" to 2f, "manager" to 2f, "storage" to 2f, "downloads" to 3f, "documents" to 2f, "browse" to 1.5f)),
+
+        // ── Quick settings ──
+        IntentDef(Intent.QUICK_SETTINGS, mapOf("quick" to 3f, "settings" to 2f, "toggles" to 3f, "panel" to 2f, "tiles" to 2f)),
+
+        // ── Notification panel ──
+        IntentDef(Intent.NOTIFICATION_PANEL, mapOf("notification" to 2f, "panel" to 3f, "shade" to 3f, "pull" to 1.5f, "status" to 1.5f, "bar" to 1.5f),
+            antiKeywords = setOf("read", "clear", "dismiss")),
     )
 
     // ── The main parse function ──────────────────────────────────────────────
@@ -186,6 +368,7 @@ object IntentEngine {
             "number" -> extractNumber(rawText)?.let { (n, u) -> args["number"] = n; args["unit"] = u }
             "time" -> extractTime(rawText)?.let { args["time"] = it }
             "query" -> extractTail(rawText, bestDef)?.let { args["query"] = it }
+            "newname" -> extractNewName(rawText)?.let { args["name"] = it }
         }
 
         // If the intent needs an argument and we didn't find one, still return it but lower confidence
@@ -252,6 +435,20 @@ object IntentEngine {
         return match.value.trim()
     }
 
+    /** Extract a new name from "change your name to X" or "rename yourself X". */
+    private fun extractNewName(rawText: String): String? {
+        val lower = rawText.lowercase()
+        for (marker in listOf(" to ", " is ", " as ")) {
+            val idx = lower.lastIndexOf(marker)
+            if (idx >= 0) {
+                val name = rawText.substring(idx + marker.length).trim()
+                if (name.isNotBlank()) return name
+            }
+        }
+        val words = rawText.trim().split(Regex("\\s+"))
+        return words.lastOrNull()?.takeIf { it.length > 1 }
+    }
+
     /** Everything after the action keyword. */
     private fun extractTail(rawText: String, def: IntentDef): String? {
         val lower = rawText.lowercase()
@@ -265,23 +462,29 @@ object IntentEngine {
         return null
     }
 
-    /** All available command descriptions for the help screen. */
     fun helpText(): String = buildString {
         append("Here's what I can do:\n\n")
         append("• Open any app — \"open camera\"\n")
-        append("• Call someone — \"call mom\"\n")
-        append("• Flashlight — \"turn on the flashlight\"\n")
-        append("• Play / pause / next / previous\n")
-        append("• Volume up, down, or mute\n")
+        append("• Call, SMS, WhatsApp, email\n")
+        append("• Flashlight, camera, selfie, record video\n")
+        append("• Play music — \"play Drake\"\n")
+        append("• Media: play, pause, next, previous\n")
+        append("• Volume up, down, mute, or set level\n")
         append("• Brightness up or down\n")
-        append("• Set a timer — \"timer 5 minutes\"\n")
-        append("• Set an alarm — \"alarm 7:30 AM\"\n")
-        append("• What time is it / battery level\n")
-        append("• Send a message — \"message mom I'll be late\"\n")
-        append("• WhatsApp — \"whatsapp mom hello\"\n")
-        append("• Screen timeout — \"screen timeout 1 minute\"\n")
-        append("• Open settings — \"open display settings\"\n")
-        append("• Wi-Fi or Bluetooth settings\n")
-        append("• Screenshot, home, back, recent apps\n")
+        append("• Timer, alarm, stopwatch\n")
+        append("• Time, date, battery, weather\n")
+        append("• Silent mode, Do Not Disturb\n")
+        append("• Dark mode, power saver\n")
+        append("• Hotspot, GPS, airplane mode, rotation lock\n")
+        append("• Navigate, translate, define words\n")
+        append("• Calculate math, convert units or currency\n")
+        append("• Search the web, scan QR codes\n")
+        append("• Set reminders, read clipboard\n")
+        append("• Screenshot, scroll, home, back, recents\n")
+        append("• Clear notifications, screen timeout\n")
+        append("• Settings — \"open display settings\"\n")
+        append("• Rename me — \"change your name to Jarvis\"\n")
+        append("• Compound: \"turn on wifi and open chrome\"\n")
+        append("• Follow up: say \"again\" or \"more\"\n")
     }
 }

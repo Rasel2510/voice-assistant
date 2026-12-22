@@ -1,5 +1,6 @@
 package com.ayesha.voice.engine
 
+import android.app.NotificationManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -9,9 +10,17 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.provider.ContactsContract
+import android.app.SearchManager
+import android.app.UiModeManager
+import android.content.ClipboardManager
+import android.content.res.Configuration
+import android.media.RingtoneManager
+import android.provider.MediaStore
 import android.provider.Settings
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -253,6 +262,530 @@ object Actions {
         } catch (_: Exception) {
             context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "Opening Settings"
+        }
+    }
+
+    // ── Name change ─────────────────────────────────────────────────────────────
+
+    fun changeName(context: Context, newName: String): String {
+        VoxPrefs.setWakeWord(context, newName)
+        val clean = newName.trim()
+        return "Call me $clean from now on. Say \"hey ${clean.lowercase()}\" to wake me up."
+    }
+
+    // ── Date ─────────────────────────────────────────────────────────────────
+
+    fun currentDate(): String {
+        val day = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())
+        val date = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(Date())
+        return "Today is $day, $date"
+    }
+
+    // ── Do Not Disturb ───────────────────────────────────────────────────────
+
+    fun setDnd(context: Context, on: Boolean): String {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "Grant Do Not Disturb access first"
+        }
+        nm.setInterruptionFilter(
+            if (on) NotificationManager.INTERRUPTION_FILTER_NONE
+            else NotificationManager.INTERRUPTION_FILTER_ALL,
+        )
+        return if (on) "Do Not Disturb is on" else "Do Not Disturb is off"
+    }
+
+    // ── Airplane mode ────────────────────────────────────────────────────────
+
+    fun airplaneMode(context: Context): String {
+        context.startActivity(
+            Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return "Opening airplane mode settings"
+    }
+
+    // ── Take photo ───────────────────────────────────────────────────────────
+
+    fun takePhoto(context: Context, selfie: Boolean): String {
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (selfie) intent.putExtra("android.intent.extras.CAMERA_FACING", 1)
+        return try {
+            context.startActivity(intent)
+            if (selfie) "Opening camera for a selfie" else "Opening camera to take a photo"
+        } catch (_: Exception) {
+            "Couldn't open the camera"
+        }
+    }
+
+    // ── Navigate ─────────────────────────────────────────────────────────────
+
+    fun navigate(context: Context, destination: String): String {
+        val uri = Uri.parse("google.navigation:q=${Uri.encode(destination)}")
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+            .setPackage("com.google.android.apps.maps")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Navigating to $destination"
+        } catch (_: Exception) {
+            val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=${Uri.encode(destination)}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(web)
+            "Opening maps to $destination"
+        }
+    }
+
+    // ── Reminder ─────────────────────────────────────────────────────────────
+
+    fun setReminder(context: Context, text: String): String {
+        val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 30) }
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = CalendarContract.Events.CONTENT_URI
+            putExtra(CalendarContract.Events.TITLE, text)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, cal.timeInMillis)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, cal.timeInMillis + 30 * 60 * 1000)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Setting reminder: $text"
+        } catch (_: Exception) {
+            "Couldn't open the calendar"
+        }
+    }
+
+    // ── Math ─────────────────────────────────────────────────────────────────
+
+    fun doMath(query: String): String {
+        val cleaned = query.lowercase()
+            .replace("what's", "").replace("what is", "")
+            .replace("calculate", "").replace("compute", "")
+            .replace("plus", "+").replace("add", "+")
+            .replace("minus", "-").replace("subtract", "-")
+            .replace("times", "*").replace("multiply", "*").replace("multiplied by", "*").replace("x", "*")
+            .replace("divided by", "/").replace("divide", "/").replace("over", "/")
+            .replace("percent of", "* 0.01 *").replace("percentage", "%")
+            .replace(Regex("[^0-9+\\-*/.()\\s]"), "")
+            .trim()
+
+        if (cleaned.isBlank()) return "I didn't understand the math. Try: what's 25 times 4"
+
+        return try {
+            val result = evalMath(cleaned)
+            val formatted = if (result == result.toLong().toDouble()) result.toLong().toString()
+            else String.format("%.2f", result)
+            "$formatted"
+        } catch (_: Exception) {
+            "I couldn't calculate that. Try: what's 25 times 4"
+        }
+    }
+
+    private fun evalMath(expr: String): Double {
+        val tokens = expr.replace(" ", "")
+        return evalAddSub(tokens, intArrayOf(0))
+    }
+
+    private fun evalAddSub(s: String, pos: IntArray): Double {
+        var result = evalMulDiv(s, pos)
+        while (pos[0] < s.length && s[pos[0]] in "+-") {
+            val op = s[pos[0]++]
+            val right = evalMulDiv(s, pos)
+            result = if (op == '+') result + right else result - right
+        }
+        return result
+    }
+
+    private fun evalMulDiv(s: String, pos: IntArray): Double {
+        var result = evalAtom(s, pos)
+        while (pos[0] < s.length && s[pos[0]] in "*/") {
+            val op = s[pos[0]++]
+            val right = evalAtom(s, pos)
+            result = if (op == '*') result * right else result / right
+        }
+        return result
+    }
+
+    private fun evalAtom(s: String, pos: IntArray): Double {
+        if (pos[0] < s.length && s[pos[0]] == '(') {
+            pos[0]++
+            val result = evalAddSub(s, pos)
+            if (pos[0] < s.length && s[pos[0]] == ')') pos[0]++
+            return result
+        }
+        val start = pos[0]
+        if (pos[0] < s.length && s[pos[0]] == '-') pos[0]++
+        while (pos[0] < s.length && (s[pos[0]].isDigit() || s[pos[0]] == '.')) pos[0]++
+        return s.substring(start, pos[0]).toDouble()
+    }
+
+    // ── Web search ───────────────────────────────────────────────────────────
+
+    fun webSearch(context: Context, query: String): String {
+        val intent = Intent(Intent.ACTION_WEB_SEARCH)
+            .putExtra("query", query)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Searching for \"$query\""
+        } catch (_: Exception) {
+            val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Searching for \"$query\""
+        }
+    }
+
+    // ── Rotation lock ────────────────────────────────────────────────────────
+
+    fun toggleRotation(context: Context): String {
+        if (!Settings.System.canWrite(context)) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "Grant the \"Modify system settings\" permission first"
+        }
+        val current = Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1)
+        Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (current == 1) 0 else 1)
+        return if (current == 1) "Rotation locked to portrait" else "Auto-rotate is on"
+    }
+
+    // ── Clear notifications ──────────────────────────────────────────────────
+
+    fun clearNotifications(): String {
+        VoiceAccessibilityService.clearNotifications()
+        return "Notifications cleared"
+    }
+
+    // ── Play music ────────────────────────────────────────────────────────────
+
+    fun playMusic(context: Context, query: String): String {
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
+            putExtra(SearchManager.QUERY, query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Playing $query"
+        } catch (_: Exception) {
+            webSearch(context, "$query music play")
+        }
+    }
+
+    // ── Weather ─────────────────────────────────────────────────────────────
+
+    fun weather(context: Context, location: String): String {
+        val q = if (location.isBlank()) "weather today" else "weather in $location"
+        return webSearch(context, q)
+    }
+
+    // ── Email ───────────────────────────────────────────────────────────────
+
+    fun sendEmail(context: Context, query: String): String {
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:")
+            if (query.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Opening email"
+        } catch (_: Exception) {
+            "No email app found"
+        }
+    }
+
+    // ── Hotspot ─────────────────────────────────────────────────────────────
+
+    fun hotspotSettings(context: Context): String {
+        return try {
+            context.startActivity(Intent("android.settings.TETHERING_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening hotspot settings"
+        } catch (_: Exception) {
+            context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening wireless settings"
+        }
+    }
+
+    // ── Dark mode ───────────────────────────────────────────────────────────
+
+    fun toggleDarkMode(context: Context): String {
+        val current = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val um = context.getSystemService(UiModeManager::class.java)
+        return if (current == Configuration.UI_MODE_NIGHT_YES) {
+            um.nightMode = UiModeManager.MODE_NIGHT_NO
+            "Light mode enabled"
+        } else {
+            um.nightMode = UiModeManager.MODE_NIGHT_YES
+            "Dark mode enabled"
+        }
+    }
+
+    // ── Power save ──────────────────────────────────────────────────────────
+
+    fun powerSaveSettings(context: Context): String {
+        return try {
+            context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening battery saver settings"
+        } catch (_: Exception) {
+            context.startActivity(Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening battery settings"
+        }
+    }
+
+    // ── Location ────────────────────────────────────────────────────────────
+
+    fun locationSettings(context: Context): String {
+        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Opening location settings"
+    }
+
+    // ── Set volume level ────────────────────────────────────────────────────
+
+    fun setVolumeLevel(context: Context, percent: Int): String {
+        val am = context.getSystemService(AudioManager::class.java)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val level = (max * percent.coerceIn(0, 100) / 100f).toInt()
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, level, AudioManager.FLAG_SHOW_UI)
+        return "Volume set to $percent percent"
+    }
+
+    // ── Scan QR ─────────────────────────────────────────────────────────────
+
+    fun scanQr(context: Context): String {
+        val scanners = listOf(
+            "com.google.android.gms.vision.barcode" to "com.google.android.gms/.vision.barcode.ui.BarcodeActivity",
+            "com.google.zxing.client.android" to null,
+        )
+        for ((pkg, _) in scanners) {
+            val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (intent != null) {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "Opening QR scanner"
+            }
+        }
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Opening camera — point at the QR code"
+        } catch (_: Exception) {
+            "No QR scanner found"
+        }
+    }
+
+    // ── Stopwatch ───────────────────────────────────────────────────────────
+
+    fun stopwatch(context: Context): String {
+        val intent = Intent(AlarmClock.ACTION_SHOW_TIMERS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Opening stopwatch"
+        } catch (_: Exception) {
+            openApp(context, "clock")
+        }
+    }
+
+    // ── Silent mode ─────────────────────────────────────────────────────────
+
+    fun silentMode(context: Context, vibrate: Boolean): String {
+        val am = context.getSystemService(AudioManager::class.java)
+        val mode = if (vibrate) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_SILENT
+        return try {
+            am.ringerMode = mode
+            if (vibrate) "Phone set to vibrate" else "Phone set to silent"
+        } catch (_: SecurityException) {
+            setDnd(context, true)
+        }
+    }
+
+    // ── Translate ───────────────────────────────────────────────────────────
+
+    fun translate(context: Context, query: String): String {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://translate.google.com/?sl=auto&text=${Uri.encode(query)}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Translating: $query"
+        } catch (_: Exception) {
+            webSearch(context, "translate $query")
+        }
+    }
+
+    // ── Define word ─────────────────────────────────────────────────────────
+
+    fun defineWord(context: Context, word: String): String {
+        return webSearch(context, "define $word")
+    }
+
+    // ── Record video ────────────────────────────────────────────────────────
+
+    fun recordVideo(context: Context): String {
+        val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Opening camera to record video"
+        } catch (_: Exception) {
+            "Couldn't open video recorder"
+        }
+    }
+
+    // ── Scroll ──────────────────────────────────────────────────────────────
+
+    fun scrollDown(): String {
+        VoiceAccessibilityService.scrollDown()
+        return "Scrolling down"
+    }
+
+    fun scrollUp(): String {
+        VoiceAccessibilityService.scrollUp()
+        return "Scrolling up"
+    }
+
+    // ── Open camera ─────────────────────────────────────────────────────────
+
+    fun openCamera(context: Context): String = openApp(context, "camera")
+
+    // ── Clipboard ───────────────────────────────────────────────────────────
+
+    fun readClipboard(context: Context): String {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val clip = cm.primaryClip
+        if (clip != null && clip.itemCount > 0) {
+            val text = clip.getItemAt(0).coerceToText(context).toString()
+            return if (text.isNotBlank()) "You copied: $text" else "Clipboard is empty"
+        }
+        return "Clipboard is empty"
+    }
+
+    // ── Currency convert ────────────────────────────────────────────────────
+
+    fun currencyConvert(context: Context, query: String): String =
+        webSearch(context, "convert $query")
+
+    // ── Find phone ──────────────────────────────────────────────────────────
+
+    fun findPhone(context: Context): String {
+        val am = context.getSystemService(AudioManager::class.java)
+        am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        val alarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        val ringtone = RingtoneManager.getRingtone(context, alarm)
+        ringtone?.play()
+        return "Playing loud alarm — here I am!"
+    }
+
+    // ── Lock screen ─────────────────────────────────────────────────────────
+
+    fun lockScreen(): String {
+        if (VoiceAccessibilityService.isEnabled) {
+            VoiceAccessibilityService.lockScreen()
+            return "Locking the screen"
+        }
+        return "Enable the Vox accessibility service first"
+    }
+
+    // ── App info ────────────────────────────────────────────────────────────
+
+    fun appInfo(context: Context, name: String): String {
+        val pm = context.packageManager
+        val resolved = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            PackageManager.MATCH_ALL,
+        ).firstOrNull { it.loadLabel(pm).toString().lowercase().contains(name.lowercase()) }
+        if (resolved != null) {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:${resolved.activityInfo.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return "Opening info for ${resolved.loadLabel(pm)}"
+        }
+        return "I couldn't find an app called \"$name\""
+    }
+
+    // ── Cast screen ─────────────────────────────────────────────────────────
+
+    fun castScreen(context: Context): String {
+        return try {
+            context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening cast settings"
+        } catch (_: Exception) {
+            context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening wireless settings"
+        }
+    }
+
+    // ── Font size ───────────────────────────────────────────────────────────
+
+    fun adjustFontSize(context: Context, bigger: Boolean): String {
+        if (!Settings.System.canWrite(context)) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "Grant the \"Modify system settings\" permission first"
+        }
+        val current = Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1.0f)
+        val next = if (bigger) (current + 0.15f).coerceAtMost(2.0f) else (current - 0.15f).coerceAtLeast(0.7f)
+        Settings.System.putFloat(context.contentResolver, Settings.System.FONT_SCALE, next)
+        return if (bigger) "Text made bigger" else "Text made smaller"
+    }
+
+    // ── File manager ────────────────────────────────────────────────────────
+
+    fun openFileManager(context: Context): String = openApp(context, "files")
+
+    // ── Quick settings / notification panel ─────────────────────────────────
+
+    fun quickSettings(): String {
+        VoiceAccessibilityService.quickSettings()
+        return "Opening quick settings"
+    }
+
+    fun notificationPanel(): String {
+        VoiceAccessibilityService.notificationPanel()
+        return "Opening notifications"
+    }
+
+    // ── Unit convert ────────────────────────────────────────────────────────
+
+    fun unitConvert(query: String): String {
+        val q = query.lowercase()
+        val match = Regex("(\\d+\\.?\\d*)\\s*(miles?|km|kilometers?|fahrenheit|f|celsius|c|inches?|in|cm|centimeters?|feet|ft|meters?|m|pounds?|lbs?|kg|kilograms?|oz|ounces?|grams?|g|liters?|l|gallons?|gal)\\s*(?:to|in|into)?\\s*(.*)")
+            .find(q)
+        if (match != null) {
+            val value = match.groupValues[1].toDoubleOrNull() ?: return doMath(query)
+            val from = match.groupValues[2].trimEnd('s')
+            val to = match.groupValues[3].trim()
+            val result = convertUnit(value, from)
+            if (result != null) return result
+        }
+        return doMath(query)
+    }
+
+    private fun convertUnit(v: Double, from: String): String? {
+        val fmt = { d: Double -> if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.2f", d) }
+        return when (from) {
+            "mile" -> "${fmt(v)} miles = ${fmt(v * 1.60934)} km"
+            "km", "kilometer" -> "${fmt(v)} km = ${fmt(v / 1.60934)} miles"
+            "fahrenheit", "f" -> "${fmt(v)} F = ${fmt((v - 32) * 5 / 9)} C"
+            "celsius", "c" -> "${fmt(v)} C = ${fmt(v * 9 / 5 + 32)} F"
+            "inch", "in" -> "${fmt(v)} in = ${fmt(v * 2.54)} cm"
+            "cm", "centimeter" -> "${fmt(v)} cm = ${fmt(v / 2.54)} in"
+            "feet", "ft", "foot" -> "${fmt(v)} ft = ${fmt(v * 0.3048)} m"
+            "meter", "m" -> "${fmt(v)} m = ${fmt(v / 0.3048)} ft"
+            "pound", "lb" -> "${fmt(v)} lbs = ${fmt(v * 0.453592)} kg"
+            "kg", "kilogram" -> "${fmt(v)} kg = ${fmt(v / 0.453592)} lbs"
+            "oz", "ounce" -> "${fmt(v)} oz = ${fmt(v * 28.3495)} g"
+            "gram", "g" -> "${fmt(v)} g = ${fmt(v / 28.3495)} oz"
+            "liter", "l" -> "${fmt(v)} L = ${fmt(v * 0.264172)} gal"
+            "gallon", "gal" -> "${fmt(v)} gal = ${fmt(v / 0.264172)} L"
+            else -> null
         }
     }
 

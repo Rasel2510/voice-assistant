@@ -61,10 +61,12 @@ import androidx.compose.ui.unit.dp
 import com.ayesha.voice.engine.IntentEngine
 import com.ayesha.voice.engine.IntentRunner
 import com.ayesha.voice.engine.NeuralNet
+import com.ayesha.voice.engine.ParallelAgents
 import com.ayesha.voice.engine.Speaker
 import com.ayesha.voice.engine.SpeechEngine
 import com.ayesha.voice.engine.VoiceAccessibilityService
 import com.ayesha.voice.engine.VoicePrint
+import com.ayesha.voice.engine.VoxPrefs
 import com.ayesha.voice.engine.VoxService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,6 +101,7 @@ fun VoxScreen() {
     var partial by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var displayName by remember { mutableStateOf(VoxPrefs.displayName(context)) }
 
     // ── Voice enrollment ─────────────────────────────────────────────────────
     var enrolled by remember { mutableStateOf(VoicePrint.isEnrolled(context)) }
@@ -106,11 +109,18 @@ fun VoxScreen() {
     var enrollStep by remember { mutableIntStateOf(0) }
     val enrollSamples = remember { mutableListOf<FloatArray>() }
 
-    // ── Neural net (learns from your usage) ─────────────────────────────────
+    // ── Neural net + parallel agents ──────────────────────────────────────
     val brain = remember { NeuralNet.load(context) }
+    val agents = remember { ParallelAgents() }
 
     // ── Foreground service ───────────────────────────────────────────────────
     LaunchedEffect(Unit) { VoxService.start(context) }
+
+    // Tell service we're in foreground
+    DisposableEffect(Unit) {
+        VoxService.activityListening = false
+        onDispose { VoxService.activityListening = false }
+    }
 
     // ── Speaker (TTS) ────────────────────────────────────────────────────────
     val speaker = remember { Speaker(context) }
@@ -124,30 +134,35 @@ fun VoxScreen() {
             override fun onResult(text: String) {
                 listening = false
                 partial = ""
+                VoxService.activityListening = false
                 log.add(LogEntry(isUser = true, text = text))
 
-                // Try the neural net first if it has learned enough
-                val neuralPrediction = if (brain.timesLearned >= 10) brain.predict(text) else null
-                val result = if (neuralPrediction != null && neuralPrediction.confidence > 0.7f) {
-                    // Neural net is confident — use its answer
-                    IntentEngine.Result(neuralPrediction.intent, neuralPrediction.confidence, IntentEngine.parse(text).args)
-                } else {
-                    // Fall back to the keyword engine
-                    IntentEngine.parse(text)
-                }
-                val reply = IntentRunner.run(context, result)
+                val parts = agents.splitCompound(text)
+                val replies = mutableListOf<String>()
 
-                // Train the neural net on what just happened (it learns your patterns)
-                if (result.intent != IntentEngine.Intent.UNKNOWN) {
-                    brain.train(text, result.intent)
-                    brain.save(context)
+                for (part in parts) {
+                    val result = resolveWithAgents(part, brain, agents, context)
+                    val reply = IntentRunner.run(context, result)
+                    replies.add(reply)
+
+                    if (result.intent != IntentEngine.Intent.UNKNOWN) {
+                        brain.train(part, result.intent)
+                        agents.recordOutcome(result.intent, true)
+                    }
+                    if (result.intent == IntentEngine.Intent.CHANGE_NAME) {
+                        displayName = VoxPrefs.displayName(context)
+                    }
                 }
-                log.add(LogEntry(isUser = false, text = reply))
-                speaker.speak(reply)
+                brain.save(context)
+
+                val fullReply = replies.joinToString(". ")
+                log.add(LogEntry(isUser = false, text = fullReply))
+                speaker.speak(fullReply)
             }
             override fun onError(message: String) {
                 listening = false
                 partial = ""
+                VoxService.activityListening = false
                 if (message != "I didn't hear anything") {
                     log.add(LogEntry(isUser = false, text = message))
                 }
@@ -156,7 +171,6 @@ fun VoxScreen() {
     }
     DisposableEffect(Unit) { onDispose { engine.destroy() } }
 
-    // Scroll to the bottom when a new log entry appears
     LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.lastIndex) }
 
     // ── UI ───────────────────────────────────────────────────────────────────
@@ -169,11 +183,18 @@ fun VoxScreen() {
     ) {
         // Header
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(
-                "Vox",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            Column {
+                Text(
+                    displayName,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    "Say \"${VoxPrefs.wakeWord(context)}\" anytime",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (!VoiceAccessibilityService.isEnabled) {
                 IconButton(
                     onClick = {
@@ -200,7 +221,7 @@ fun VoxScreen() {
                 item {
                     Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            "Tap the mic to start",
+                            "Tap the mic or say \"${VoxPrefs.wakeWord(context)}\"",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.outline,
                         )
@@ -235,7 +256,7 @@ fun VoxScreen() {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Set up voice recognition", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
-                    Text("So only your voice can use Vox", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("So only your voice can use $displayName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
                     androidx.compose.material3.FilledTonalButton(onClick = {
                         enrolling = true; enrollStep = 0; enrollSamples.clear()
@@ -251,7 +272,7 @@ fun VoxScreen() {
             ) {
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "Say \"Hey Vox\" (${enrollStep + 1}/${VoicePrint.enrollSamplesNeeded()})",
+                        "Say \"${VoxPrefs.wakeWord(context)}\" (${enrollStep + 1}/${VoicePrint.enrollSamplesNeeded()})",
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -284,7 +305,6 @@ fun VoxScreen() {
 
         // Mic button
         Box(Modifier.fillMaxWidth().padding(bottom = 32.dp), contentAlignment = Alignment.Center) {
-            // Breathing pulse while listening
             if (listening) {
                 val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
                     1f, 1.3f,
@@ -307,7 +327,9 @@ fun VoxScreen() {
                     if (listening) {
                         engine.stop()
                         listening = false
+                        VoxService.activityListening = false
                     } else {
+                        VoxService.activityListening = true
                         speaker.stop()
                         engine.start()
                     }
@@ -326,6 +348,48 @@ fun VoxScreen() {
             }
         }
     }
+}
+
+private fun resolveWithAgents(
+    text: String,
+    brain: NeuralNet,
+    agents: ParallelAgents,
+    context: android.content.Context,
+): IntentEngine.Result {
+    val agentVotes = agents.collectVotes(text)
+    val args = IntentEngine.parse(text).args
+
+    // 1. Neural net is PRIMARY
+    val neuralPred = if (brain.isReady) brain.predict(text) else null
+    if (neuralPred != null && neuralPred.confidence > 0.55f) {
+        return IntentEngine.Result(neuralPred.intent, neuralPred.confidence, args)
+    }
+
+    // 2. Pattern agent
+    val patternVote = agentVotes.filter { it.agent == "pattern" }.maxByOrNull { it.confidence }
+    if (patternVote != null && patternVote.confidence > 0.7f) {
+        return IntentEngine.Result(patternVote.intent, patternVote.confidence, args)
+    }
+
+    // 3. Context agent
+    val contextVote = agentVotes.filter { it.agent == "context" }.maxByOrNull { it.confidence }
+    if (contextVote != null && contextVote.confidence > 0.6f) {
+        return IntentEngine.Result(contextVote.intent, contextVote.confidence, args)
+    }
+
+    // 4. Fuzzy agent
+    val fuzzyVote = agentVotes.filter { it.agent == "fuzzy" }.maxByOrNull { it.confidence }
+    if (fuzzyVote != null && fuzzyVote.confidence > 0.5f) {
+        return IntentEngine.Result(fuzzyVote.intent, fuzzyVote.confidence, args)
+    }
+
+    // 5. Neural net low confidence still better than nothing
+    if (neuralPred != null && neuralPred.confidence > 0.35f) {
+        return IntentEngine.Result(neuralPred.intent, neuralPred.confidence, args)
+    }
+
+    // 6. Keyword engine as absolute last resort
+    return IntentEngine.parse(text)
 }
 
 @Composable

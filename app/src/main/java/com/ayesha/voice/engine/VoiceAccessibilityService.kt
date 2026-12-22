@@ -1,6 +1,8 @@
 package com.ayesha.voice.engine
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 
 /**
@@ -32,5 +34,18 @@ class VoiceAccessibilityService : AccessibilityService() {
         fun goBack() { instance?.performGlobalAction(GLOBAL_ACTION_BACK) }
         fun recents() { instance?.performGlobalAction(GLOBAL_ACTION_RECENTS) }
         fun screenshot() { instance?.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }
+        fun clearNotifications() { instance?.performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
+        fun lockScreen() { instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }
+        fun quickSettings() { instance?.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) }
+        fun notificationPanel() { instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) }
+
+        fun scrollDown() { instance?.swipe(540f, 1500f, 540f, 500f) }
+        fun scrollUp() { instance?.swipe(540f, 500f, 540f, 1500f) }
+
+        private fun VoiceAccessibilityService.swipe(x1: Float, y1: Float, x2: Float, y2: Float) {
+            val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
+            val stroke = GestureDescription.StrokeDescription(path, 0, 300)
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        }
     }
 }

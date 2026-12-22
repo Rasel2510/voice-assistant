@@ -100,8 +100,170 @@ object IntentRunner {
                 Actions.sendWhatsApp(context, query)
             }
 
+            // Name change
+            IntentEngine.Intent.CHANGE_NAME -> {
+                val name = result.args["name"] ?: return "What should I call myself?"
+                Actions.changeName(context, name)
+            }
+
             // Notifications
             IntentEngine.Intent.READ_NOTIFICATIONS -> "Reading notifications isn't available yet"
+            IntentEngine.Intent.CLEAR_NOTIFICATIONS -> Actions.clearNotifications()
+
+            // Do Not Disturb
+            IntentEngine.Intent.DND_ON -> Actions.setDnd(context, on = true)
+            IntentEngine.Intent.DND_OFF -> Actions.setDnd(context, on = false)
+
+            // Airplane mode
+            IntentEngine.Intent.AIRPLANE_MODE -> Actions.airplaneMode(context)
+
+            // Photo
+            IntentEngine.Intent.TAKE_PHOTO -> {
+                val selfie = result.args["query"]?.lowercase()?.contains("selfie") == true
+                    || result.args["name"]?.lowercase()?.contains("selfie") == true
+                Actions.takePhoto(context, selfie)
+            }
+
+            // Navigate
+            IntentEngine.Intent.NAVIGATE -> {
+                val dest = result.args["query"] ?: result.args["name"] ?: return "Where should I navigate to?"
+                Actions.navigate(context, dest)
+            }
+
+            // Reminder
+            IntentEngine.Intent.SET_REMINDER -> {
+                val text = result.args["query"] ?: return "What should I remind you about?"
+                Actions.setReminder(context, text)
+            }
+
+            // Math
+            IntentEngine.Intent.DO_MATH -> {
+                val query = result.args["query"] ?: return "What should I calculate?"
+                Actions.doMath(query)
+            }
+
+            // Web search
+            IntentEngine.Intent.WEB_SEARCH -> {
+                val query = result.args["query"] ?: return "What should I search for?"
+                Actions.webSearch(context, query)
+            }
+
+            // Rotation
+            IntentEngine.Intent.ROTATION_LOCK -> Actions.toggleRotation(context)
+
+            // Date
+            IntentEngine.Intent.WHATS_DATE -> Actions.currentDate()
+
+            // Play music
+            IntentEngine.Intent.PLAY_MUSIC -> {
+                val query = result.args["query"] ?: return "What should I play?"
+                Actions.playMusic(context, query)
+            }
+
+            // Weather
+            IntentEngine.Intent.WEATHER -> {
+                val loc = result.args["query"] ?: result.args["name"] ?: ""
+                Actions.weather(context, loc)
+            }
+
+            // Email
+            IntentEngine.Intent.SEND_EMAIL -> {
+                val query = result.args["query"] ?: ""
+                Actions.sendEmail(context, query)
+            }
+
+            // Hotspot
+            IntentEngine.Intent.HOTSPOT_TOGGLE -> Actions.hotspotSettings(context)
+
+            // Dark mode
+            IntentEngine.Intent.DARK_MODE -> Actions.toggleDarkMode(context)
+
+            // Power save
+            IntentEngine.Intent.POWER_SAVE -> Actions.powerSaveSettings(context)
+
+            // Location
+            IntentEngine.Intent.LOCATION_TOGGLE -> Actions.locationSettings(context)
+
+            // Volume level
+            IntentEngine.Intent.SET_VOLUME_LEVEL -> {
+                val pct = result.args["number"]?.toIntOrNull() ?: return "What percent? Say \"volume to 50%\""
+                Actions.setVolumeLevel(context, pct)
+            }
+
+            // QR
+            IntentEngine.Intent.SCAN_QR -> Actions.scanQr(context)
+
+            // Stopwatch
+            IntentEngine.Intent.STOPWATCH -> Actions.stopwatch(context)
+
+            // Silent mode
+            IntentEngine.Intent.SILENT_MODE -> {
+                val vibrate = result.args["query"]?.lowercase()?.contains("vibrate") == true
+                Actions.silentMode(context, vibrate)
+            }
+
+            // Translate
+            IntentEngine.Intent.TRANSLATE -> {
+                val query = result.args["query"] ?: return "What should I translate?"
+                Actions.translate(context, query)
+            }
+
+            // Define word
+            IntentEngine.Intent.DEFINE_WORD -> {
+                val word = result.args["query"] ?: return "Which word should I define?"
+                Actions.defineWord(context, word)
+            }
+
+            // Record video
+            IntentEngine.Intent.RECORD_VIDEO -> Actions.recordVideo(context)
+
+            // Scroll
+            IntentEngine.Intent.SCROLL_DOWN -> Actions.scrollDown()
+            IntentEngine.Intent.SCROLL_UP -> Actions.scrollUp()
+
+            // Open camera
+            IntentEngine.Intent.OPEN_CAMERA -> Actions.openCamera(context)
+
+            // Clipboard
+            IntentEngine.Intent.CLIPBOARD_READ -> Actions.readClipboard(context)
+
+            // Currency convert
+            IntentEngine.Intent.CURRENCY_CONVERT -> {
+                val query = result.args["query"] ?: return "What should I convert?"
+                Actions.currencyConvert(context, query)
+            }
+
+            // Unit convert
+            IntentEngine.Intent.UNIT_CONVERT -> {
+                val query = result.args["query"] ?: return "What should I convert?"
+                Actions.unitConvert(query)
+            }
+
+            // Find phone
+            IntentEngine.Intent.FIND_PHONE -> Actions.findPhone(context)
+
+            // Lock screen
+            IntentEngine.Intent.LOCK_SCREEN -> Actions.lockScreen()
+
+            // App info
+            IntentEngine.Intent.APP_INFO -> {
+                val name = result.args["name"] ?: return "Which app?"
+                Actions.appInfo(context, name)
+            }
+
+            // Cast screen
+            IntentEngine.Intent.CAST_SCREEN -> Actions.castScreen(context)
+
+            // Font size
+            IntentEngine.Intent.FONT_SIZE_UP -> Actions.adjustFontSize(context, bigger = true)
+            IntentEngine.Intent.FONT_SIZE_DOWN -> Actions.adjustFontSize(context, bigger = false)
+
+            // File manager
+            IntentEngine.Intent.OPEN_FILE_MANAGER -> Actions.openFileManager(context)
+
+            // Quick settings / notification panel
+            IntentEngine.Intent.QUICK_SETTINGS -> Actions.quickSettings()
+            IntentEngine.Intent.NOTIFICATION_PANEL -> Actions.notificationPanel()
 
             // Help
             IntentEngine.Intent.HELP -> IntentEngine.helpText()
