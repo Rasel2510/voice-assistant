@@ -16,16 +16,19 @@ class NeuralNet private constructor(
     private var w4: Array<FloatArray>, private var b4: FloatArray,
     private var trainCount: Int,
     private val replay: MutableList<Pair<String, Int>>,
+    private val h1Size: Int,
+    private val h2Size: Int,
+    private val h3Size: Int,
 ) {
     private val outSize get() = intents.size
 
-    private var mW1 = Array(w1.size) { FloatArray(H1) }
-    private var mB1 = FloatArray(H1)
-    private var mW2 = Array(H1) { FloatArray(H2) }
-    private var mB2 = FloatArray(H2)
-    private var mW3 = Array(H2) { FloatArray(H3) }
-    private var mB3 = FloatArray(H3)
-    private var mW4 = Array(H3) { FloatArray(outSize) }
+    private var mW1 = Array(w1.size) { FloatArray(h1Size) }
+    private var mB1 = FloatArray(h1Size)
+    private var mW2 = Array(h1Size) { FloatArray(h2Size) }
+    private var mB2 = FloatArray(h2Size)
+    private var mW3 = Array(h2Size) { FloatArray(h3Size) }
+    private var mB3 = FloatArray(h3Size)
+    private var mW4 = Array(h3Size) { FloatArray(outSize) }
     private var mB4 = FloatArray(outSize)
 
     private val experts = ExpertRouter(intents)
@@ -78,15 +81,13 @@ class NeuralNet private constructor(
     val timesLearned: Int get() = trainCount
     val isReady: Boolean get() = trainCount >= 3 || preloaded
 
-    // Sparse forward: only compute with non-zero input features and active neurons
     private fun sparseForward(
         input: FloatArray,
         activeFeatures: List<Int>,
         activeDomains: Set<Int>,
     ): FloatArray {
-        // Layer 1: sparse — only sum columns for active input features
-        val h1 = FloatArray(H1)
-        for (j in 0 until H1) {
+        val h1 = FloatArray(h1Size)
+        for (j in 0 until h1Size) {
             var s = b1[j]
             for (i in activeFeatures) {
                 if (i < w1.size) s += input[i] * w1[i][j]
@@ -94,12 +95,10 @@ class NeuralNet private constructor(
             h1[j] = max(0f, s)
         }
 
-        // Track which h1 neurons fired (non-zero)
         val activeH1 = h1.indices.filter { h1[it] > 0f }
 
-        // Layer 2: skip dead h1 neurons
-        val h2 = FloatArray(H2)
-        for (j in 0 until H2) {
+        val h2 = FloatArray(h2Size)
+        for (j in 0 until h2Size) {
             var s = b2[j]
             for (i in activeH1) s += h1[i] * w2[i][j]
             h2[j] = max(0f, s)
@@ -107,9 +106,8 @@ class NeuralNet private constructor(
 
         val activeH2 = h2.indices.filter { h2[it] > 0f }
 
-        // Layer 3: skip dead h2 neurons, only compute expert-relevant outputs
-        val h3 = FloatArray(H3)
-        for (j in 0 until H3) {
+        val h3 = FloatArray(h3Size)
+        for (j in 0 until h3Size) {
             var s = b3[j]
             for (i in activeH2) s += h2[i] * w3[i][j]
             h3[j] = max(0f, s)
@@ -117,7 +115,6 @@ class NeuralNet private constructor(
 
         val activeH3 = h3.indices.filter { h3[it] > 0f }
 
-        // Output: only compute logits for active domain intents, rest get -20
         val logits = FloatArray(outSize) { -20f }
         for (k in 0 until outSize) {
             if (activeDomains.isEmpty() || k in activeDomains) {
@@ -148,28 +145,28 @@ class NeuralNet private constructor(
     }
 
     private fun forward(input: FloatArray, dropMask1: BooleanArray? = null, dropMask2: BooleanArray? = null): Layers {
-        val h1 = FloatArray(H1)
-        for (j in 0 until H1) {
+        val h1 = FloatArray(h1Size)
+        for (j in 0 until h1Size) {
             var s = b1[j]
             for (i in input.indices) if (input[i] != 0f && i < w1.size) s += input[i] * w1[i][j]
             h1[j] = if (dropMask1 != null && dropMask1[j]) 0f else max(0f, s)
         }
-        val h2 = FloatArray(H2)
-        for (j in 0 until H2) {
+        val h2 = FloatArray(h2Size)
+        for (j in 0 until h2Size) {
             var s = b2[j]
-            for (i in 0 until H1) s += h1[i] * w2[i][j]
+            for (i in 0 until h1Size) s += h1[i] * w2[i][j]
             h2[j] = if (dropMask2 != null && dropMask2[j]) 0f else max(0f, s)
         }
-        val h3 = FloatArray(H3)
-        for (j in 0 until H3) {
+        val h3 = FloatArray(h3Size)
+        for (j in 0 until h3Size) {
             var s = b3[j]
-            for (i in 0 until H2) s += h2[i] * w3[i][j]
+            for (i in 0 until h2Size) s += h2[i] * w3[i][j]
             h3[j] = max(0f, s)
         }
         val logits = FloatArray(outSize)
         for (k in 0 until outSize) {
             var s = b4[k]
-            for (j in 0 until H3) s += h3[j] * w4[j][k]
+            for (j in 0 until h3Size) s += h3[j] * w4[j][k]
             logits[k] = s
         }
         return Layers(h1, h2, h3, softmax(logits))
@@ -179,48 +176,48 @@ class NeuralNet private constructor(
 
     private fun backward(text: String, targetIdx: Int, lr: Float, dropout: Boolean) {
         val input = featurize(text, grow = true)
-        val dm1 = if (dropout) BooleanArray(H1) { Random.nextFloat() < DROP } else null
-        val dm2 = if (dropout) BooleanArray(H2) { Random.nextFloat() < DROP } else null
+        val dm1 = if (dropout) BooleanArray(h1Size) { Random.nextFloat() < DROP } else null
+        val dm2 = if (dropout) BooleanArray(h2Size) { Random.nextFloat() < DROP } else null
         val (h1, h2, h3, output) = forward(input, dm1, dm2)
 
         val dO = FloatArray(outSize) { output[it] - if (it == targetIdx) 1f else 0f }
 
-        for (j in 0 until H3) for (k in 0 until outSize) {
+        for (j in 0 until h3Size) for (k in 0 until outSize) {
             val g = h3[j] * dO[k]; mW4[j][k] = MOM * mW4[j][k] + lr * g; w4[j][k] -= mW4[j][k]
         }
         for (k in 0 until outSize) { mB4[k] = MOM * mB4[k] + lr * dO[k]; b4[k] -= mB4[k] }
 
-        val dH3 = FloatArray(H3)
-        for (j in 0 until H3) if (h3[j] > 0f) {
+        val dH3 = FloatArray(h3Size)
+        for (j in 0 until h3Size) if (h3[j] > 0f) {
             var g = 0f; for (k in 0 until outSize) g += dO[k] * w4[j][k]; dH3[j] = g
         }
 
-        for (i in 0 until H2) for (j in 0 until H3) {
+        for (i in 0 until h2Size) for (j in 0 until h3Size) {
             val g = h2[i] * dH3[j]; mW3[i][j] = MOM * mW3[i][j] + lr * g; w3[i][j] -= mW3[i][j]
         }
-        for (j in 0 until H3) { mB3[j] = MOM * mB3[j] + lr * dH3[j]; b3[j] -= mB3[j] }
+        for (j in 0 until h3Size) { mB3[j] = MOM * mB3[j] + lr * dH3[j]; b3[j] -= mB3[j] }
 
-        val dH2 = FloatArray(H2)
-        for (i in 0 until H2) if (h2[i] > 0f && (dm2 == null || !dm2[i])) {
-            var g = 0f; for (j in 0 until H3) g += dH3[j] * w3[i][j]; dH2[i] = g
+        val dH2 = FloatArray(h2Size)
+        for (i in 0 until h2Size) if (h2[i] > 0f && (dm2 == null || !dm2[i])) {
+            var g = 0f; for (j in 0 until h3Size) g += dH3[j] * w3[i][j]; dH2[i] = g
         }
 
-        for (i in 0 until H1) for (j in 0 until H2) {
+        for (i in 0 until h1Size) for (j in 0 until h2Size) {
             val g = h1[i] * dH2[j]; mW2[i][j] = MOM * mW2[i][j] + lr * g; w2[i][j] -= mW2[i][j]
         }
-        for (j in 0 until H2) { mB2[j] = MOM * mB2[j] + lr * dH2[j]; b2[j] -= mB2[j] }
+        for (j in 0 until h2Size) { mB2[j] = MOM * mB2[j] + lr * dH2[j]; b2[j] -= mB2[j] }
 
-        val dH1 = FloatArray(H1)
-        for (i in 0 until H1) if (h1[i] > 0f && (dm1 == null || !dm1[i])) {
-            var g = 0f; for (j in 0 until H2) g += dH2[j] * w2[i][j]; dH1[i] = g
+        val dH1 = FloatArray(h1Size)
+        for (i in 0 until h1Size) if (h1[i] > 0f && (dm1 == null || !dm1[i])) {
+            var g = 0f; for (j in 0 until h2Size) g += dH2[j] * w2[i][j]; dH1[i] = g
         }
 
         for (i in input.indices) if (input[i] != 0f && i < w1.size && i < mW1.size) {
-            for (j in 0 until H1) {
+            for (j in 0 until h1Size) {
                 val g = input[i] * dH1[j]; mW1[i][j] = MOM * mW1[i][j] + lr * g; w1[i][j] -= mW1[i][j]
             }
         }
-        for (j in 0 until H1) { mB1[j] = MOM * mB1[j] + lr * dH1[j]; b1[j] -= mB1[j] }
+        for (j in 0 until h1Size) { mB1[j] = MOM * mB1[j] + lr * dH1[j]; b1[j] -= mB1[j] }
     }
 
     private fun learningRate(): Float {
@@ -238,8 +235,8 @@ class NeuralNet private constructor(
         if (grow) for (token in tokens) {
             if (token !in vocabIndex && vocab.size < MAX_VOCAB) {
                 val idx = vocab.size; vocab.add(token); vocabIndex[token] = idx
-                w1 = w1 + arrayOf(FloatArray(H1) { xavier(1, H1) })
-                mW1 = mW1 + arrayOf(FloatArray(H1))
+                w1 = w1 + arrayOf(FloatArray(h1Size) { xavier(1, h1Size) })
+                mW1 = mW1 + arrayOf(FloatArray(h1Size))
             }
         }
 
@@ -265,7 +262,7 @@ class NeuralNet private constructor(
         const val H1 = 1536
         const val H2 = 768
         const val H3 = 256
-        private const val MAX_VOCAB = 1200
+        const val MAX_VOCAB = 1200
         private const val MAX_REPLAY = 500
         private const val REPLAY_BATCH = 8
         private const val MOM = 0.9f
@@ -311,12 +308,27 @@ class NeuralNet private constructor(
             }
             val intents = IntentEngine.Intent.entries.filter { it != IntentEngine.Intent.UNKNOWN }
 
-            // Check for Q8 marker (int8 quantized) or raw float32
-            val peekBytes = ByteArray(3)
-            val peekRead = buf.read(peekBytes)
-            val isQ8 = peekRead == 3 && String(peekBytes) == "Q8\n"
+            val remaining = buf.readBytes()
+            val header = String(remaining, 0, minOf(remaining.size, 40), Charsets.US_ASCII)
 
-            val bytes = if (isQ8) buf.readBytes() else peekBytes.copyOfRange(0, peekRead) + buf.readBytes()
+            var isQ8 = false
+            var h1 = H1; var h2 = H2; var h3 = H3
+            var dataOffset = 0
+
+            if (header.startsWith("Q8\n")) {
+                isQ8 = true
+                dataOffset = 3
+                val afterQ8 = header.substring(3)
+                val archMatch = Regex("^(\\d+),(\\d+),(\\d+)\n").find(afterQ8)
+                if (archMatch != null) {
+                    h1 = archMatch.groupValues[1].toInt()
+                    h2 = archMatch.groupValues[2].toInt()
+                    h3 = archMatch.groupValues[3].toInt()
+                    dataOffset += archMatch.value.length
+                }
+            }
+
+            val bytes = remaining.copyOfRange(dataOffset, remaining.size)
             val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             val v = vocabList.size
 
@@ -326,18 +338,18 @@ class NeuralNet private constructor(
             val w4: Array<FloatArray>; val b4: FloatArray
 
             if (isQ8) {
-                w1 = readMatQ8(bb, v, H1); b1 = readArr(bb, H1)
-                w2 = readMatQ8(bb, H1, H2); b2 = readArr(bb, H2)
-                w3 = readMatQ8(bb, H2, H3); b3 = readArr(bb, H3)
-                w4 = readMatQ8(bb, H3, intents.size); b4 = readArr(bb, intents.size)
+                w1 = readMatQ8(bb, v, h1); b1 = readArr(bb, h1)
+                w2 = readMatQ8(bb, h1, h2); b2 = readArr(bb, h2)
+                w3 = readMatQ8(bb, h2, h3); b3 = readArr(bb, h3)
+                w4 = readMatQ8(bb, h3, intents.size); b4 = readArr(bb, intents.size)
             } else {
-                w1 = readMat(bb, v, H1); b1 = readArr(bb, H1)
-                w2 = readMat(bb, H1, H2); b2 = readArr(bb, H2)
-                w3 = readMat(bb, H2, H3); b3 = readArr(bb, H3)
-                w4 = readMat(bb, H3, intents.size); b4 = readArr(bb, intents.size)
+                w1 = readMat(bb, v, h1); b1 = readArr(bb, h1)
+                w2 = readMat(bb, h1, h2); b2 = readArr(bb, h2)
+                w3 = readMat(bb, h2, h3); b3 = readArr(bb, h3)
+                w4 = readMat(bb, h3, intents.size); b4 = readArr(bb, intents.size)
             }
 
-            return NeuralNet(vocabList, vocabIdx, intents, w1, b1, w2, b2, w3, b3, w4, b4, 0, mutableListOf())
+            return NeuralNet(vocabList, vocabIdx, intents, w1, b1, w2, b2, w3, b3, w4, b4, 0, mutableListOf(), h1, h2, h3)
         }
 
         private fun readMat(bb: java.nio.ByteBuffer, rows: Int, cols: Int) =
@@ -370,7 +382,7 @@ class NeuralNet private constructor(
                 }
             }
             preloaded = false
-            return NeuralNet(vl, vi, intents, w1, b1, w2, b2, w3, b3, w4, b4, tc, rp)
+            return NeuralNet(vl, vi, intents, w1, b1, w2, b2, w3, b3, w4, b4, tc, rp, H1, H2, H3)
         }
 
         fun blank(): NeuralNet {
@@ -381,7 +393,7 @@ class NeuralNet private constructor(
                 Array(H1) { FloatArray(H2) { xavier(H1, H2) } }, FloatArray(H2) { 0.01f },
                 Array(H2) { FloatArray(H3) { xavier(H2, H3) } }, FloatArray(H3) { 0.01f },
                 Array(H3) { FloatArray(intents.size) { xavier(H3, intents.size) } }, FloatArray(intents.size),
-                0, mutableListOf(),
+                0, mutableListOf(), H1, H2, H3,
             )
         }
 
