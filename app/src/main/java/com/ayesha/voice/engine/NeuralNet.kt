@@ -262,9 +262,9 @@ class NeuralNet private constructor(
 
     companion object {
         private const val PREFS = "neural_v6"
-        const val H1 = 768
-        const val H2 = 384
-        const val H3 = 128
+        const val H1 = 1536
+        const val H2 = 768
+        const val H3 = 256
         private const val MAX_VOCAB = 1200
         private const val MAX_REPLAY = 500
         private const val REPLAY_BATCH = 8
@@ -282,10 +282,10 @@ class NeuralNet private constructor(
 
         private fun loadPretrained(context: Context): NeuralNet {
             return try {
-                val raw = context.resources.openRawResource(
-                    context.resources.getIdentifier("pretrained", "raw", context.packageName),
-                ).bufferedReader().readText()
-                val net = parsePretrained(raw)
+                val stream = context.resources.openRawResource(
+                    com.ayesha.voice.R.raw.pretrained,
+                )
+                val net = parseBinary(stream)
                 preloaded = true
                 net
             } catch (_: Exception) {
@@ -293,17 +293,63 @@ class NeuralNet private constructor(
             }
         }
 
-        private fun parsePretrained(raw: String): NeuralNet {
-            val sections = raw.split(Regex("---[A-Z0-9_]+---\n?"))
-            val vocabList = sections[0].trim().split("\n").filter { it.isNotEmpty() }.toMutableList()
-            val vocabIdx = mutableMapOf<String, Int>().also { m -> vocabList.forEachIndexed { i, w -> m[w] = i } }
+        private fun parseBinary(stream: java.io.InputStream): NeuralNet {
+            val buf = stream.buffered()
+            val vocabList = mutableListOf<String>()
+            val line = StringBuilder()
+            while (true) {
+                val b = buf.read()
+                if (b == -1) break
+                if (b == '\n'.code) {
+                    val s = line.toString(); line.clear()
+                    if (s == "---VOCAB_END---") break
+                    if (s.isNotEmpty()) vocabList.add(s)
+                } else line.append(b.toChar())
+            }
+            val vocabIdx = mutableMapOf<String, Int>().also { m ->
+                vocabList.forEachIndexed { i, w -> m[w] = i }
+            }
             val intents = IntentEngine.Intent.entries.filter { it != IntentEngine.Intent.UNKNOWN }
-            val w1 = mat(sections[1].trim()); val b1 = arr(sections[2].trim())
-            val w2 = mat(sections[3].trim()); val b2 = arr(sections[4].trim())
-            val w3 = mat(sections[5].trim()); val b3 = arr(sections[6].trim())
-            val w4 = mat(sections[7].trim()); val b4 = arr(sections[8].trim())
+
+            // Check for Q8 marker (int8 quantized) or raw float32
+            val peekBytes = ByteArray(3)
+            val peekRead = buf.read(peekBytes)
+            val isQ8 = peekRead == 3 && String(peekBytes) == "Q8\n"
+
+            val bytes = if (isQ8) buf.readBytes() else peekBytes.copyOfRange(0, peekRead) + buf.readBytes()
+            val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val v = vocabList.size
+
+            val w1: Array<FloatArray>; val b1: FloatArray
+            val w2: Array<FloatArray>; val b2: FloatArray
+            val w3: Array<FloatArray>; val b3: FloatArray
+            val w4: Array<FloatArray>; val b4: FloatArray
+
+            if (isQ8) {
+                w1 = readMatQ8(bb, v, H1); b1 = readArr(bb, H1)
+                w2 = readMatQ8(bb, H1, H2); b2 = readArr(bb, H2)
+                w3 = readMatQ8(bb, H2, H3); b3 = readArr(bb, H3)
+                w4 = readMatQ8(bb, H3, intents.size); b4 = readArr(bb, intents.size)
+            } else {
+                w1 = readMat(bb, v, H1); b1 = readArr(bb, H1)
+                w2 = readMat(bb, H1, H2); b2 = readArr(bb, H2)
+                w3 = readMat(bb, H2, H3); b3 = readArr(bb, H3)
+                w4 = readMat(bb, H3, intents.size); b4 = readArr(bb, intents.size)
+            }
+
             return NeuralNet(vocabList, vocabIdx, intents, w1, b1, w2, b2, w3, b3, w4, b4, 0, mutableListOf())
         }
+
+        private fun readMat(bb: java.nio.ByteBuffer, rows: Int, cols: Int) =
+            Array(rows) { FloatArray(cols) { bb.float } }
+
+        private fun readMatQ8(bb: java.nio.ByteBuffer, rows: Int, cols: Int): Array<FloatArray> {
+            val scale = bb.float
+            return Array(rows) { FloatArray(cols) { bb.get().toFloat() * scale } }
+        }
+
+        private fun readArr(bb: java.nio.ByteBuffer, n: Int) =
+            FloatArray(n) { bb.float }
 
         private fun restore(prefs: android.content.SharedPreferences): NeuralNet {
             val vl = prefs.getString("vocab", "")!!.split("\n").filter { it.isNotEmpty() }.toMutableList()
@@ -383,6 +429,9 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 "exit","switch","recents","multitask","load","fire","scroll",
                 "swipe","panel","notification","shade","quick","toggles",
                 "files","downloads","documents","file","manager","camera",
+                "browser","chrome","internet","gallery","photos","pictures",
+                "contacts","address","book","calendar","agenda","maps","map",
+                "youtube","split","window","close","all",
             ), setOf(
                 idx(IntentEngine.Intent.OPEN_APP),
                 idx(IntentEngine.Intent.GO_HOME),
@@ -395,6 +444,14 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 idx(IntentEngine.Intent.QUICK_SETTINGS),
                 idx(IntentEngine.Intent.NOTIFICATION_PANEL),
                 idx(IntentEngine.Intent.LOCK_SCREEN),
+                idx(IntentEngine.Intent.OPEN_BROWSER),
+                idx(IntentEngine.Intent.OPEN_GALLERY),
+                idx(IntentEngine.Intent.OPEN_CONTACTS),
+                idx(IntentEngine.Intent.OPEN_CALENDAR),
+                idx(IntentEngine.Intent.OPEN_MAPS),
+                idx(IntentEngine.Intent.OPEN_YOUTUBE),
+                idx(IntentEngine.Intent.SPLIT_SCREEN),
+                idx(IntentEngine.Intent.CLEAR_RECENT),
             ).filter { it >= 0 }.toSet()),
 
             Expert("media", setOf(
@@ -403,6 +460,7 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 "forward","rewind","resume","unpause","halt","audio","media",
                 "listen","shuffle","artist","album","playlist","percent",
                 "level","silent","vibrate","ringer","record","video","film",
+                "screen","capture","recording",
             ), setOf(
                 idx(IntentEngine.Intent.MEDIA_PLAY),
                 idx(IntentEngine.Intent.MEDIA_PAUSE),
@@ -415,6 +473,7 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 idx(IntentEngine.Intent.SET_VOLUME_LEVEL),
                 idx(IntentEngine.Intent.SILENT_MODE),
                 idx(IntentEngine.Intent.RECORD_VIDEO),
+                idx(IntentEngine.Intent.SCREEN_RECORD),
             ).filter { it >= 0 }.toSet()),
 
             Expert("device", setOf(
@@ -425,7 +484,9 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 "hotspot","tethering","dark","night","mode","theme",
                 "location","gps","font","text","bigger","smaller","size",
                 "cast","mirror","chromecast","tv","find","locate","lost",
-                "saver","saving","lock",
+                "saver","saving","lock","wallpaper","background",
+                "nfc","contactless","storage","space","memory","data","usage",
+                "restart","reboot","shutdown",
             ), setOf(
                 idx(IntentEngine.Intent.FLASHLIGHT_ON),
                 idx(IntentEngine.Intent.FLASHLIGHT_OFF),
@@ -450,12 +511,19 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 idx(IntentEngine.Intent.CAST_SCREEN),
                 idx(IntentEngine.Intent.FIND_PHONE),
                 idx(IntentEngine.Intent.APP_INFO),
+                idx(IntentEngine.Intent.SET_WALLPAPER),
+                idx(IntentEngine.Intent.SET_BRIGHTNESS_LEVEL),
+                idx(IntentEngine.Intent.NFC_SETTINGS),
+                idx(IntentEngine.Intent.CHECK_STORAGE),
+                idx(IntentEngine.Intent.DATA_USAGE),
+                idx(IntentEngine.Intent.RESTART_PHONE),
             ).filter { it >= 0 }.toSet()),
 
             Expert("comms", setOf(
                 "call","ring","dial","phone","message","text","sms","send",
                 "whatsapp","contact","notification","notifications","alert",
                 "clear","dismiss","email","mail","compose","draft",
+                "share","note","memo","jot",
             ), setOf(
                 idx(IntentEngine.Intent.CALL),
                 idx(IntentEngine.Intent.SEND_SMS),
@@ -463,6 +531,9 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 idx(IntentEngine.Intent.READ_NOTIFICATIONS),
                 idx(IntentEngine.Intent.CLEAR_NOTIFICATIONS),
                 idx(IntentEngine.Intent.SEND_EMAIL),
+                idx(IntentEngine.Intent.SHARE_TEXT),
+                idx(IntentEngine.Intent.CREATE_NOTE),
+                idx(IntentEngine.Intent.CREATE_EVENT),
             ).filter { it >= 0 }.toSet()),
 
             Expert("utility", setOf(
@@ -476,6 +547,11 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 "translate","translation","language","define","definition","meaning",
                 "convert","mile","kilometer","dollar","euro","currency","unit",
                 "scan","qr","barcode","stopwatch","clipboard","copied","paste",
+                "spell","spelling","random","number","flip","coin","toss",
+                "roll","dice","joke","funny","laugh","repeat","again",
+                "bye","goodbye","hello","hi","hey","morning","afternoon","evening",
+                "thank","thanks","awesome","great","speed","test","read","aloud",
+                "who","am",
             ), setOf(
                 idx(IntentEngine.Intent.SET_TIMER),
                 idx(IntentEngine.Intent.SET_ALARM),
@@ -496,6 +572,18 @@ class ExpertRouter(private val intents: List<IntentEngine.Intent>) {
                 idx(IntentEngine.Intent.CLIPBOARD_READ),
                 idx(IntentEngine.Intent.CURRENCY_CONVERT),
                 idx(IntentEngine.Intent.UNIT_CONVERT),
+                idx(IntentEngine.Intent.SPEED_TEST),
+                idx(IntentEngine.Intent.WHATS_MY_NAME),
+                idx(IntentEngine.Intent.READ_SCREEN),
+                idx(IntentEngine.Intent.SPELL_WORD),
+                idx(IntentEngine.Intent.RANDOM_NUMBER),
+                idx(IntentEngine.Intent.FLIP_COIN),
+                idx(IntentEngine.Intent.ROLL_DICE),
+                idx(IntentEngine.Intent.TELL_JOKE),
+                idx(IntentEngine.Intent.REPEAT_LAST),
+                idx(IntentEngine.Intent.GOODBYE),
+                idx(IntentEngine.Intent.GOOD_MORNING),
+                idx(IntentEngine.Intent.COMPLIMENT),
             ).filter { it >= 0 }.toSet()),
         )
     }

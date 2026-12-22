@@ -333,6 +333,127 @@ class ParallelAgents {
             votes.add(AgentVote("pattern", IntentEngine.Intent.NOTIFICATION_PANEL, 0.9f))
         }
 
+        // Open browser
+        if (t.contains("open browser") || t.contains("open chrome") || t.contains("open internet") || t.contains("launch browser")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.OPEN_BROWSER, 0.9f))
+        }
+        // Open gallery
+        if (t.contains("open gallery") || t.contains("open photos") || t.contains("show my photos") || t.contains("show pictures") || t.contains("photo album")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.OPEN_GALLERY, 0.9f))
+        }
+        // Open contacts
+        if (t.contains("open contacts") || t.contains("show contacts") || t.contains("address book") || t.contains("phone book")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.OPEN_CONTACTS, 0.9f))
+        }
+        // Open calendar
+        if (t.contains("open calendar") || t.contains("show calendar") || t.contains("my schedule") || t.contains("show agenda")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.OPEN_CALENDAR, 0.88f))
+        }
+        // Create event
+        if (Regex("(create|add|new|schedule).*(event|meeting|appointment)").containsMatchIn(t)) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.CREATE_EVENT, 0.88f))
+        }
+        // Open maps
+        if (t.contains("open maps") || t.contains("open map") || t.contains("show map") || t.contains("launch maps")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.OPEN_MAPS, 0.9f))
+        }
+        // Open YouTube
+        if (t.contains("open youtube") || t.contains("launch youtube") || t.contains("go to youtube")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.OPEN_YOUTUBE, 0.92f))
+        }
+        // Screen record
+        if (Regex("(record|capture).*(screen)").containsMatchIn(t) || t.contains("screen record") || t.contains("screen capture")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SCREEN_RECORD, 0.88f))
+        }
+        // Set wallpaper
+        if (t.contains("wallpaper") || t.contains("change background") || t.contains("home screen background")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SET_WALLPAPER, 0.88f))
+        }
+        // Set brightness level
+        if (Regex("(brightness|bright).*(\\d+)").containsMatchIn(t) || Regex("(set|change).*brightness").containsMatchIn(t)) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SET_BRIGHTNESS_LEVEL, 0.87f))
+        }
+        // Split screen
+        if (t.contains("split screen") || t.contains("multi window") || t.contains("multitask") || t.contains("two apps")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SPLIT_SCREEN, 0.9f))
+        }
+        // NFC
+        if (t.contains("nfc") || t.contains("contactless") || t.contains("tap to pay")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.NFC_SETTINGS, 0.9f))
+        }
+        // Check storage
+        if (Regex("(check|how much|show).*(storage|space|memory)").containsMatchIn(t) || t.contains("free space") || t.contains("storage left")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.CHECK_STORAGE, 0.88f))
+        }
+        // Data usage
+        if (t.contains("data usage") || t.contains("mobile data") || t.contains("how much data") || t.contains("cellular usage")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.DATA_USAGE, 0.88f))
+        }
+        // Speed test
+        if (t.contains("speed test") || t.contains("internet speed") || t.contains("test my connection") || t.contains("how fast")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SPEED_TEST, 0.88f))
+        }
+        // What's my name
+        if (Regex("what.*(your|my).*name").containsMatchIn(t) || t.contains("who are you") || t.contains("what do i call you")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.WHATS_MY_NAME, 0.9f))
+        }
+        // Create note
+        if (Regex("(create|make|write|take).*(note|memo)").containsMatchIn(t) || t.contains("jot down") || t.contains("note to self")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.CREATE_NOTE, 0.88f))
+        }
+        // Share text
+        if (Regex("share.*(text|this|clipboard)").containsMatchIn(t) || t.contains("send this to")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SHARE_TEXT, 0.85f))
+        }
+        // Read screen
+        if (t.contains("read screen") || t.contains("read aloud") || t.contains("read out loud") || t.contains("speak screen")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.READ_SCREEN, 0.88f))
+        }
+        // Spell word
+        if (Regex("spell \\w+").containsMatchIn(t) || t.contains("how do you spell") || t.contains("spelling of")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.SPELL_WORD, 0.9f))
+        }
+        // Random number
+        if (t.contains("random number") || t.contains("pick a number") || t.contains("generate number")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.RANDOM_NUMBER, 0.92f))
+        }
+        // Flip coin
+        if (t.contains("flip a coin") || t.contains("flip coin") || t.contains("toss a coin") || t.contains("heads or tails")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.FLIP_COIN, 0.92f))
+        }
+        // Roll dice
+        if (t.contains("roll a dice") || t.contains("roll dice") || t.contains("roll a die") || t.contains("throw dice")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.ROLL_DICE, 0.92f))
+        }
+        // Tell joke
+        if (t.contains("tell me a joke") || t.contains("say something funny") || t.contains("make me laugh") || t.contains("tell joke")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.TELL_JOKE, 0.9f))
+        }
+        // Repeat
+        if (t == "repeat" || t == "again" || t == "say that again" || t.contains("repeat that") || t.contains("one more time")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.REPEAT_LAST, 0.9f))
+        }
+        // Goodbye
+        if (t == "bye" || t == "goodbye" || t.contains("good night") || t.contains("see you later") || t == "i'm done" || t == "exit" || t == "quit") {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.GOODBYE, 0.9f))
+        }
+        // Good morning
+        if (t.contains("good morning") || t.contains("good afternoon") || t.contains("good evening") || t == "hello" || t == "hi" || t == "hey") {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.GOOD_MORNING, 0.85f))
+        }
+        // Compliment
+        if (t.contains("thank you") || t.contains("thanks") || t.contains("you're awesome") || t.contains("great job") || t.contains("good job") || t.contains("well done")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.COMPLIMENT, 0.88f))
+        }
+        // Clear recent
+        if (Regex("(clear|close).*(recent|all apps)").containsMatchIn(t)) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.CLEAR_RECENT, 0.88f))
+        }
+        // Restart phone
+        if (t.contains("restart") || t.contains("reboot") || t.contains("shut down") || t.contains("power off") || t.contains("turn off phone")) {
+            votes.add(AgentVote("pattern", IntentEngine.Intent.RESTART_PHONE, 0.88f))
+        }
+
         return votes
     }
 

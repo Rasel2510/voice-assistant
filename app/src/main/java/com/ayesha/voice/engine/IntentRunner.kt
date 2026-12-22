@@ -265,6 +265,81 @@ object IntentRunner {
             IntentEngine.Intent.QUICK_SETTINGS -> Actions.quickSettings()
             IntentEngine.Intent.NOTIFICATION_PANEL -> Actions.notificationPanel()
 
+            // Open apps
+            IntentEngine.Intent.OPEN_BROWSER -> Actions.openBrowser(context)
+            IntentEngine.Intent.OPEN_GALLERY -> Actions.openGallery(context)
+            IntentEngine.Intent.OPEN_CONTACTS -> Actions.openContacts(context)
+            IntentEngine.Intent.OPEN_CALENDAR -> Actions.openCalendar(context)
+            IntentEngine.Intent.OPEN_MAPS -> Actions.openMaps(context)
+            IntentEngine.Intent.OPEN_YOUTUBE -> Actions.openYouTube(context)
+
+            // Create event
+            IntentEngine.Intent.CREATE_EVENT -> {
+                val query = result.args["query"] ?: return "What's the event?"
+                Actions.createEvent(context, query)
+            }
+
+            // Screen record
+            IntentEngine.Intent.SCREEN_RECORD -> Actions.screenRecord(context)
+
+            // Wallpaper
+            IntentEngine.Intent.SET_WALLPAPER -> Actions.setWallpaper(context)
+
+            // Brightness level
+            IntentEngine.Intent.SET_BRIGHTNESS_LEVEL -> {
+                val pct = result.args["number"]?.toIntOrNull() ?: return "What percent? Say \"brightness to 50%\""
+                Actions.setBrightnessLevel(context, pct)
+            }
+
+            // Split screen
+            IntentEngine.Intent.SPLIT_SCREEN -> Actions.splitScreen()
+
+            // NFC
+            IntentEngine.Intent.NFC_SETTINGS -> Actions.nfcSettings(context)
+
+            // Storage & data
+            IntentEngine.Intent.CHECK_STORAGE -> Actions.checkStorage(context)
+            IntentEngine.Intent.DATA_USAGE -> Actions.dataUsage(context)
+            IntentEngine.Intent.SPEED_TEST -> Actions.speedTest(context)
+
+            // What's my name
+            IntentEngine.Intent.WHATS_MY_NAME -> Actions.whatsMyName(context)
+
+            // Notes & sharing
+            IntentEngine.Intent.CREATE_NOTE -> {
+                val text = result.args["query"] ?: return "What should I note?"
+                Actions.createNote(context, text)
+            }
+            IntentEngine.Intent.SHARE_TEXT -> {
+                val text = result.args["query"] ?: return "What should I share?"
+                Actions.shareText(context, text)
+            }
+
+            // Read screen
+            IntentEngine.Intent.READ_SCREEN -> Actions.readScreen()
+
+            // Spell
+            IntentEngine.Intent.SPELL_WORD -> {
+                val word = result.args["query"] ?: return "Which word should I spell?"
+                Actions.spellWord(word)
+            }
+
+            // Fun
+            IntentEngine.Intent.RANDOM_NUMBER -> Actions.randomNumber()
+            IntentEngine.Intent.FLIP_COIN -> Actions.flipCoin()
+            IntentEngine.Intent.ROLL_DICE -> Actions.rollDice()
+            IntentEngine.Intent.TELL_JOKE -> Actions.tellJoke()
+
+            // Conversation
+            IntentEngine.Intent.REPEAT_LAST -> "Could you say that again?"
+            IntentEngine.Intent.GOODBYE -> Actions.goodbye()
+            IntentEngine.Intent.GOOD_MORNING -> Actions.goodMorning()
+            IntentEngine.Intent.COMPLIMENT -> Actions.compliment()
+
+            // Recent & restart
+            IntentEngine.Intent.CLEAR_RECENT -> Actions.clearRecent()
+            IntentEngine.Intent.RESTART_PHONE -> Actions.restartPhone()
+
             // Help
             IntentEngine.Intent.HELP -> IntentEngine.helpText()
 

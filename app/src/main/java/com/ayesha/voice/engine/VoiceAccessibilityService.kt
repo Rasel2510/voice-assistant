@@ -38,6 +38,8 @@ class VoiceAccessibilityService : AccessibilityService() {
         fun lockScreen() { instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }
         fun quickSettings() { instance?.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) }
         fun notificationPanel() { instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) }
+        fun splitScreen() { instance?.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) }
+        fun powerDialog() { instance?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) }
 
         fun scrollDown() { instance?.swipe(540f, 1500f, 540f, 500f) }
         fun scrollUp() { instance?.swipe(540f, 500f, 540f, 1500f) }

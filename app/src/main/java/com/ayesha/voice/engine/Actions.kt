@@ -789,6 +789,287 @@ object Actions {
         }
     }
 
+    // ── Open browser ─────────────────────────────────────────────────────────
+
+    fun openBrowser(context: Context): String {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Opening browser"
+        } catch (_: Exception) {
+            openApp(context, "chrome")
+        }
+    }
+
+    // ── Open gallery ───────────────────────────────────────────────────────────
+
+    fun openGallery(context: Context): String {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            type = "image/*"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Opening gallery"
+        } catch (_: Exception) {
+            openApp(context, "photos")
+        }
+    }
+
+    // ── Open contacts ──────────────────────────────────────────────────────────
+
+    fun openContacts(context: Context): String {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = ContactsContract.Contacts.CONTENT_URI
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Opening contacts"
+        } catch (_: Exception) {
+            openApp(context, "contacts")
+        }
+    }
+
+    // ── Open calendar ──────────────────────────────────────────────────────────
+
+    fun openCalendar(context: Context): String {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build()
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "Opening calendar"
+        } catch (_: Exception) {
+            openApp(context, "calendar")
+        }
+    }
+
+    // ── Create event ───────────────────────────────────────────────────────────
+
+    fun createEvent(context: Context, query: String): String = setReminder(context, query)
+
+    // ── Open maps ──────────────────────────────────────────────────────────────
+
+    fun openMaps(context: Context): String = openApp(context, "maps")
+
+    // ── Open YouTube ───────────────────────────────────────────────────────────
+
+    fun openYouTube(context: Context): String = openApp(context, "youtube")
+
+    // ── Screen record ──────────────────────────────────────────────────────────
+
+    fun screenRecord(context: Context): String {
+        return try {
+            context.startActivity(Intent("com.android.systemui.screenrecord.RECORD")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Starting screen recording"
+        } catch (_: Exception) {
+            "Pull down quick settings and tap Screen Record"
+        }
+    }
+
+    // ── Set wallpaper ──────────────────────────────────────────────────────────
+
+    fun setWallpaper(context: Context): String {
+        val intent = Intent(Intent.ACTION_SET_WALLPAPER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            "Opening wallpaper picker"
+        } catch (_: Exception) {
+            "Couldn't open wallpaper settings"
+        }
+    }
+
+    // ── Set brightness level ───────────────────────────────────────────────────
+
+    fun setBrightnessLevel(context: Context, percent: Int): String {
+        if (!Settings.System.canWrite(context)) {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+                    .setData(Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "Grant the \"Modify system settings\" permission first"
+        }
+        val level = (255 * percent.coerceIn(0, 100) / 100f).toInt().coerceIn(10, 255)
+        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
+        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, level)
+        return "Brightness set to $percent percent"
+    }
+
+    // ── Split screen ───────────────────────────────────────────────────────────
+
+    fun splitScreen(): String {
+        if (VoiceAccessibilityService.isEnabled) {
+            VoiceAccessibilityService.splitScreen()
+            return "Opening split screen"
+        }
+        return "Enable the Vox accessibility service first"
+    }
+
+    // ── NFC settings ───────────────────────────────────────────────────────────
+
+    fun nfcSettings(context: Context): String {
+        context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Opening NFC settings"
+    }
+
+    // ── Check storage ──────────────────────────────────────────────────────────
+
+    fun checkStorage(context: Context): String {
+        context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Opening storage info"
+    }
+
+    // ── Data usage ─────────────────────────────────────────────────────────────
+
+    fun dataUsage(context: Context): String {
+        return try {
+            context.startActivity(Intent(Settings.ACTION_DATA_USAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening data usage"
+        } catch (_: Exception) {
+            context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening network settings"
+        }
+    }
+
+    // ── Speed test ─────────────────────────────────────────────────────────────
+
+    fun speedTest(context: Context): String = webSearch(context, "internet speed test")
+
+    // ── What's my name ─────────────────────────────────────────────────────────
+
+    fun whatsMyName(context: Context): String {
+        val name = VoxPrefs.displayName(context)
+        return if (name.isNotBlank()) "You call me $name" else "I don't have a name yet. Say \"change your name to\" something."
+    }
+
+    // ── Create note ────────────────────────────────────────────────────────────
+
+    fun createNote(context: Context, text: String): String {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(Intent.createChooser(intent, "Save note").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening note: $text"
+        } catch (_: Exception) {
+            "Couldn't open a notes app"
+        }
+    }
+
+    // ── Share text ─────────────────────────────────────────────────────────────
+
+    fun shareText(context: Context, text: String): String {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(Intent.createChooser(intent, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Opening share menu"
+        } catch (_: Exception) {
+            "Couldn't share"
+        }
+    }
+
+    // ── Read screen ────────────────────────────────────────────────────────────
+
+    fun readScreen(): String {
+        return "Reading screen isn't available yet — enable TalkBack in accessibility settings"
+    }
+
+    // ── Spell word ─────────────────────────────────────────────────────────────
+
+    fun spellWord(word: String): String {
+        val spelled = word.trim().uppercase().toList().joinToString(", ")
+        return "$word: $spelled"
+    }
+
+    // ── Random number ──────────────────────────────────────────────────────────
+
+    fun randomNumber(): String {
+        val n = (1..100).random()
+        return "Your random number is $n"
+    }
+
+    // ── Flip coin ──────────────────────────────────────────────────────────────
+
+    fun flipCoin(): String = if (Math.random() < 0.5) "Heads!" else "Tails!"
+
+    // ── Roll dice ──────────────────────────────────────────────────────────────
+
+    fun rollDice(): String {
+        val n = (1..6).random()
+        return "You rolled a $n"
+    }
+
+    // ── Tell joke ──────────────────────────────────────────────────────────────
+
+    fun tellJoke(): String {
+        val jokes = listOf(
+            "Why do programmers prefer dark mode? Because light attracts bugs.",
+            "I told my phone a joke. It didn't laugh — it just vibrated.",
+            "Why was the smartphone so smart? It had a lot of apps-titude.",
+            "What do you call a phone that sings? A ring-tone.",
+            "Why did the phone go to school? To improve its reception.",
+        )
+        return jokes.random()
+    }
+
+    // ── Goodbye ────────────────────────────────────────────────────────────────
+
+    fun goodbye(): String {
+        val responses = listOf("Goodbye!", "See you later!", "Bye! Call me anytime.", "Take care!")
+        return responses.random()
+    }
+
+    // ── Good morning ───────────────────────────────────────────────────────────
+
+    fun goodMorning(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when {
+            hour < 12 -> "Good morning! How can I help you today?"
+            hour < 17 -> "Good afternoon! What can I do for you?"
+            else -> "Good evening! Need anything?"
+        }
+    }
+
+    // ── Compliment ─────────────────────────────────────────────────────────────
+
+    fun compliment(): String {
+        val responses = listOf(
+            "Thank you! Happy to help.",
+            "You're awesome too!",
+            "Thanks! That means a lot.",
+            "Glad I could help!",
+        )
+        return responses.random()
+    }
+
+    // ── Clear recent apps ──────────────────────────────────────────────────────
+
+    fun clearRecent(): String {
+        VoiceAccessibilityService.recents()
+        return "Opening recent apps — swipe to clear them"
+    }
+
+    // ── Restart phone ──────────────────────────────────────────────────────────
+
+    fun restartPhone(): String {
+        if (VoiceAccessibilityService.isEnabled) {
+            VoiceAccessibilityService.powerDialog()
+            return "Opening power menu"
+        }
+        return "Hold the power button to restart"
+    }
+
     // ── Messaging ──────────────────────────────────────────────────────────────
 
     /**

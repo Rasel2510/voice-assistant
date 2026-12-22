@@ -17,6 +17,7 @@ import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import com.ayesha.voice.MainActivity
 import com.ayesha.voice.R
+import com.ayesha.voice.VoxWidget
 
 class VoxService : Service() {
 
@@ -31,11 +32,28 @@ class VoxService : Service() {
         private const val CHANNEL_ID = "vox_channel"
         private const val NOTIFICATION_ID = 1
         const val ACTION_LISTEN = "com.ayesha.voice.LISTEN"
+        const val ACTION_SESSION_START = "com.ayesha.voice.SESSION_START"
+        const val ACTION_SESSION_STOP = "com.ayesha.voice.SESSION_STOP"
 
         @Volatile var activityListening = false
+        @Volatile var sessionActive = false
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, VoxService::class.java))
+        }
+
+        fun startSession(context: Context) {
+            sessionActive = true
+            context.startForegroundService(
+                Intent(context, VoxService::class.java).setAction(ACTION_SESSION_START),
+            )
+        }
+
+        fun stopSession(context: Context) {
+            sessionActive = false
+            context.startForegroundService(
+                Intent(context, VoxService::class.java).setAction(ACTION_SESSION_STOP),
+            )
         }
 
         fun stop(context: Context) {
@@ -49,7 +67,7 @@ class VoxService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         speaker = Speaker(this)
         brain = NeuralNet.load(this)
-        if (VoxPrefs.alwaysListen(this)) {
+        if (sessionActive) {
             handler.postDelayed(::startListening, 1500)
         }
     }
@@ -58,6 +76,22 @@ class VoxService : Service() {
         when (intent?.action) {
             ACTION_LISTEN -> {
                 if (!activityListening) startListening()
+            }
+            ACTION_SESSION_START -> {
+                sessionActive = true
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification())
+                VoxWidget.refreshAll(this)
+                if (!activityListening) startListening()
+            }
+            ACTION_SESSION_STOP -> {
+                sessionActive = false
+                handler.removeCallbacksAndMessages(null)
+                recognizer?.destroy()
+                recognizer = null
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification())
+                VoxWidget.refreshAll(this)
             }
         }
         return START_STICKY
@@ -141,6 +175,17 @@ class VoxService : Service() {
     }
 
     private fun checkWakeWord(text: String, final: Boolean) {
+        // Session mode: no wake word needed, neural net filters random speech
+        if (sessionActive && final) {
+            val result = resolveIntent(text)
+            if (result.intent != IntentEngine.Intent.UNKNOWN && result.confidence > 0.4f) {
+                processCommandWithResult(text, result)
+            } else {
+                restartListening(300)
+            }
+            return
+        }
+
         val wakeWord = VoxPrefs.wakeWord(this)
         val lower = text.lowercase().trim()
 
@@ -166,11 +211,15 @@ class VoxService : Service() {
     }
 
     private fun processCommand(text: String) {
+        processCommandWithResult(text, null)
+    }
+
+    private fun processCommandWithResult(text: String, preResolved: IntentEngine.Result?) {
         val parts = agents.splitCompound(text)
         val replies = mutableListOf<String>()
 
-        for (part in parts) {
-            val result = resolveIntent(part)
+        for ((i, part) in parts.withIndex()) {
+            val result = if (i == 0 && preResolved != null && parts.size == 1) preResolved else resolveIntent(part)
             val reply = IntentRunner.run(this, result)
             replies.add(reply)
 
@@ -227,7 +276,7 @@ class VoxService : Service() {
 
     private fun restartListening(delayMs: Long) {
         handler.removeCallbacksAndMessages(null)
-        if (VoxPrefs.alwaysListen(this)) {
+        if (sessionActive || VoxPrefs.alwaysListen(this)) {
             handler.postDelayed(::startListening, delayMs)
         }
     }
@@ -235,9 +284,10 @@ class VoxService : Service() {
     // ── Notification ────────────────────────────────────────────────────────
 
     private fun createChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "Vox Assistant", NotificationManager.IMPORTANCE_LOW).apply {
+        val channel = NotificationChannel(CHANNEL_ID, "Vox Assistant", NotificationManager.IMPORTANCE_MIN).apply {
             description = "Keeps Vox ready to listen"
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -249,20 +299,35 @@ class VoxService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val listenIntent = PendingIntent.getService(
-            this, 1,
-            Intent(this, VoxService::class.java).setAction(ACTION_LISTEN),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("$name is listening")
-            .setContentText(subtitle ?: "Say \"${VoxPrefs.wakeWord(this)}\" to start")
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_btn_speak_now, "Listen", listenIntent)
             .setOngoing(true)
             .setSilent(true)
-            .build()
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+
+        if (sessionActive) {
+            val stopIntent = PendingIntent.getService(
+                this, 2,
+                Intent(this, VoxService::class.java).setAction(ACTION_SESSION_STOP),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.setContentTitle("$name is listening")
+            builder.setContentText(subtitle ?: "Speak a command — tap Stop to end")
+            builder.addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
+        } else {
+            val listenIntent = PendingIntent.getService(
+                this, 1,
+                Intent(this, VoxService::class.java).setAction(ACTION_SESSION_START),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.setContentTitle("Tap to talk to $name")
+            builder.setContentText(subtitle ?: "Tap the mic to speak")
+            builder.addAction(android.R.drawable.ic_btn_speak_now, "Speak", listenIntent)
+        }
+
+        return builder.build()
     }
 
     private fun updateNotification(command: String, reply: String) {

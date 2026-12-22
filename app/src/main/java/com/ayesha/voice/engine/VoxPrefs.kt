@@ -26,7 +26,7 @@ object VoxPrefs {
 
     fun alwaysListen(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ALWAYS_LISTEN, true)
+            .getBoolean(KEY_ALWAYS_LISTEN, false)
 
     fun setAlwaysListen(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

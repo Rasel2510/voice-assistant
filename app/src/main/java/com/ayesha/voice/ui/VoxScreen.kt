@@ -98,6 +98,7 @@ fun VoxScreen() {
     // ── State ────────────────────────────────────────────────────────────────
     val log = remember { mutableStateListOf<LogEntry>() }
     var listening by remember { mutableStateOf(false) }
+    var sessionOn by remember { mutableStateOf(VoxService.sessionActive) }
     var partial by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -135,6 +136,7 @@ fun VoxScreen() {
                 listening = false
                 partial = ""
                 VoxService.activityListening = false
+                if (VoxService.sessionActive) sessionOn = true
                 log.add(LogEntry(isUser = true, text = text))
 
                 val parts = agents.splitCompound(text)
@@ -190,9 +192,9 @@ fun VoxScreen() {
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    "Say \"${VoxPrefs.wakeWord(context)}\" anytime",
+                    if (sessionOn) "Session active — speak anytime" else "Tap the mic to start",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (sessionOn) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (!VoiceAccessibilityService.isEnabled) {
@@ -221,7 +223,7 @@ fun VoxScreen() {
                 item {
                     Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            "Tap the mic or say \"${VoxPrefs.wakeWord(context)}\"",
+                            "Tap the mic to start listening",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.outline,
                         )
@@ -303,48 +305,101 @@ fun VoxScreen() {
             }
         }
 
-        // Mic button
-        Box(Modifier.fillMaxWidth().padding(bottom = 32.dp), contentAlignment = Alignment.Center) {
-            if (listening) {
-                val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-                    1f, 1.3f,
-                    infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                    label = "pulse",
+        // Session toggle + mic button
+        Column(
+            Modifier.fillMaxWidth().padding(bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (sessionOn) {
+                Text(
+                    "Session active — listening in background",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
-                Box(
-                    Modifier
-                        .size(80.dp)
-                        .scale(pulse)
-                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
-                )
+                Spacer(Modifier.height(8.dp))
             }
-            FloatingActionButton(
-                onClick = {
-                    if (!hasPermission) {
-                        permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                        return@FloatingActionButton
-                    }
-                    if (listening) {
-                        engine.stop()
-                        listening = false
-                        VoxService.activityListening = false
-                    } else {
-                        VoxService.activityListening = true
-                        speaker.stop()
-                        engine.start()
-                    }
-                },
-                modifier = Modifier.size(72.dp),
-                shape = CircleShape,
-                containerColor = if (listening) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primaryContainer,
-                elevation = FloatingActionButtonDefaults.elevation(8.dp),
-            ) {
-                Icon(
-                    if (listening) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-                    contentDescription = if (listening) "Listening…" else "Tap to speak",
-                    modifier = Modifier.size(32.dp),
-                    tint = if (listening) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimaryContainer,
+
+            if (listening) {
+                Text(
+                    "Listening...",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            Box(contentAlignment = Alignment.Center) {
+                if (listening) {
+                    val pulse1 by rememberInfiniteTransition(label = "p1").animateFloat(
+                        1f, 1.6f,
+                        infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "p1",
+                    )
+                    val pulse2 by rememberInfiniteTransition(label = "p2").animateFloat(
+                        1f, 1.4f,
+                        infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "p2",
+                    )
+                    Box(
+                        Modifier
+                            .size(90.dp)
+                            .scale(pulse1)
+                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.1f), CircleShape),
+                    )
+                    Box(
+                        Modifier
+                            .size(80.dp)
+                            .scale(pulse2)
+                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
+                    )
+                } else if (sessionOn) {
+                    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+                        1f, 1.15f,
+                        infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "pulse",
+                    )
+                    Box(
+                        Modifier
+                            .size(80.dp)
+                            .scale(pulse)
+                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f), CircleShape),
+                    )
+                }
+                FloatingActionButton(
+                    onClick = {
+                        if (!hasPermission) {
+                            permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                            return@FloatingActionButton
+                        }
+                        if (listening) {
+                            engine.stop()
+                            listening = false
+                            VoxService.activityListening = false
+                        } else if (sessionOn) {
+                            VoxService.stopSession(context)
+                            sessionOn = false
+                            log.add(LogEntry(false, "Session stopped."))
+                        } else {
+                            VoxService.startSession(context)
+                            sessionOn = true
+                            VoxService.activityListening = true
+                            speaker.stop()
+                            engine.start()
+                            log.add(LogEntry(false, "Listening! You can close the app and keep giving commands. Tap mic to stop."))
+                        }
+                    },
+                    modifier = Modifier.size(72.dp),
+                    shape = CircleShape,
+                    containerColor = if (listening || sessionOn) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primaryContainer,
+                    elevation = FloatingActionButtonDefaults.elevation(8.dp),
+                ) {
+                    Icon(
+                        if (listening || sessionOn) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+                        contentDescription = if (listening) "Listening…" else if (sessionOn) "Session active" else "Tap to speak",
+                        modifier = Modifier.size(32.dp),
+                        tint = if (listening || sessionOn) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
         }
     }

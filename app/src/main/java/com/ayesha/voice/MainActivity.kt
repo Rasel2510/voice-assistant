@@ -29,6 +29,12 @@ class MainActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         enableEdgeToEdge()
+
+        // If launched via assist gesture, auto-start session
+        if (intent?.action == android.content.Intent.ACTION_ASSIST ||
+            intent?.action == "android.intent.action.VOICE_ASSIST") {
+            com.ayesha.voice.engine.VoxService.startSession(this)
+        }
         setContent {
             val dark = isSystemInDarkTheme()
             DisposableEffect(dark) {
