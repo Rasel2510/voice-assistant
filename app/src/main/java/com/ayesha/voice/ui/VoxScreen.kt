@@ -60,7 +60,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -239,7 +246,12 @@ fun VoxScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFFFFBF8), Color(0xFFFFF5EE), Color(0xFFFFF0F5))
+                )
+            )
+            .drawBehind { drawFloralPattern() }
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -514,6 +526,86 @@ private fun resolveWithAgents(
 
     // 6. Keyword engine as absolute last resort
     return IntentEngine.parse(text)
+}
+
+private fun DrawScope.drawFloralPattern() {
+    val w = size.width
+    val h = size.height
+
+    // Dreamy bokeh circles
+    drawCircle(Color(0x10F8BBD0), w * 0.35f, Offset(w * 0.08f, h * 0.1f))
+    drawCircle(Color(0x0ECE93D8), w * 0.3f, Offset(w * 0.9f, h * 0.65f))
+    drawCircle(Color(0x0CBBDEFB), w * 0.32f, Offset(w * 0.4f, h * 0.92f))
+
+    // Cherry blossom flowers along edges
+    drawPetal(Offset(w * 0.1f, h * 0.05f), 46f, Color(0x35F8BBD0), Color(0x48FFE0B2))
+    drawPetal(Offset(w * 0.88f, h * 0.08f), 36f, Color(0x30E1BEE7), Color(0x42FFCC80))
+    drawPetal(Offset(w * 0.05f, h * 0.36f), 30f, Color(0x2CF48FB1), Color(0x3CFFE0B2))
+    drawPetal(Offset(w * 0.94f, h * 0.5f), 40f, Color(0x32F8BBD0), Color(0x44FFCC80))
+    drawPetal(Offset(w * 0.14f, h * 0.76f), 34f, Color(0x2ECE93D8), Color(0x40FFE0B2))
+    drawPetal(Offset(w * 0.86f, h * 0.88f), 28f, Color(0x2AF8BBD0), Color(0x3AFFCC80))
+    drawPetal(Offset(w * 0.48f, h * 0.02f), 26f, Color(0x28E1BEE7), Color(0x38FFE0B2))
+    drawPetal(Offset(w * 0.35f, h * 0.95f), 32f, Color(0x2CF48FB1), Color(0x3CFFCC80))
+
+    // Scattered buds
+    val bud = Color(0x28F8BBD0)
+    drawCircle(bud, 6f, Offset(w * 0.25f, h * 0.1f))
+    drawCircle(bud, 5f, Offset(w * 0.72f, h * 0.18f))
+    drawCircle(bud, 7f, Offset(w * 0.2f, h * 0.55f))
+    drawCircle(bud, 4f, Offset(w * 0.68f, h * 0.4f))
+    drawCircle(bud, 6f, Offset(w * 0.42f, h * 0.68f))
+    drawCircle(bud, 5f, Offset(w * 0.78f, h * 0.33f))
+    drawCircle(bud, 4f, Offset(w * 0.56f, h * 0.14f))
+    drawCircle(bud, 5f, Offset(w * 0.32f, h * 0.84f))
+
+    // Leaf accents near flowers
+    drawLeafShape(Offset(w * 0.15f, h * 0.09f), 35f, 22f, Color(0x20A5D6A7))
+    drawLeafShape(Offset(w * 0.84f, h * 0.12f), -25f, 18f, Color(0x1CA5D6A7))
+    drawLeafShape(Offset(w * 0.09f, h * 0.4f), 50f, 16f, Color(0x18C8E6C9))
+    drawLeafShape(Offset(w * 0.91f, h * 0.54f), -40f, 20f, Color(0x1CA5D6A7))
+    drawLeafShape(Offset(w * 0.18f, h * 0.8f), 30f, 18f, Color(0x18C8E6C9))
+    drawLeafShape(Offset(w * 0.83f, h * 0.92f), -45f, 14f, Color(0x1CA5D6A7))
+}
+
+private fun DrawScope.drawPetal(
+    center: Offset, petalSize: Float, petalColor: Color, centerColor: Color,
+) {
+    for (i in 0 until 5) {
+        rotate(degrees = i * 72f, pivot = center) {
+            val path = Path().apply {
+                moveTo(center.x, center.y)
+                quadraticTo(
+                    center.x - petalSize * 0.4f, center.y - petalSize * 0.7f,
+                    center.x, center.y - petalSize,
+                )
+                quadraticTo(
+                    center.x + petalSize * 0.4f, center.y - petalSize * 0.7f,
+                    center.x, center.y,
+                )
+            }
+            drawPath(path, petalColor)
+        }
+    }
+    drawCircle(centerColor, petalSize * 0.2f, center)
+}
+
+private fun DrawScope.drawLeafShape(
+    base: Offset, angle: Float, leafSize: Float, color: Color,
+) {
+    rotate(degrees = angle, pivot = base) {
+        val path = Path().apply {
+            moveTo(base.x, base.y)
+            quadraticTo(
+                base.x - leafSize * 0.25f, base.y - leafSize * 0.5f,
+                base.x, base.y - leafSize,
+            )
+            quadraticTo(
+                base.x + leafSize * 0.25f, base.y - leafSize * 0.5f,
+                base.x, base.y,
+            )
+        }
+        drawPath(path, color)
+    }
 }
 
 @Composable
