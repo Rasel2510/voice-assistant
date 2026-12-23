@@ -1,6 +1,7 @@
 package com.ayesha.voice.engine
 
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -154,33 +155,64 @@ object Actions {
             unit.startsWith("min") -> amount * 60
             else -> amount
         }
-        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+        val baseIntent = Intent(AlarmClock.ACTION_SET_TIMER)
             .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
             .putExtra(AlarmClock.EXTRA_MESSAGE, "Vox timer")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try {
-            context.startActivity(intent)
-            "Timer set for $amount $unit"
-        } catch (_: Exception) {
-            try {
-                val fallback = Intent(AlarmClock.ACTION_SET_TIMER)
-                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                fallback.setPackage("com.google.android.deskclock")
-                context.startActivity(fallback)
+
+        // Try implicit intent first
+        val resolved = baseIntent.resolveActivity(context.packageManager)
+        if (resolved != null) {
+            return try {
+                context.startActivity(baseIntent)
                 "Timer set for $amount $unit"
-            } catch (_: Exception) {
-                try {
-                    val fallback2 = Intent(AlarmClock.ACTION_SET_TIMER)
-                        .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    fallback2.setPackage("com.sec.android.app.clockpackage")
-                    context.startActivity(fallback2)
-                    "Timer set for $amount $unit"
-                } catch (_: Exception) {
-                    "Couldn't set a timer — no clock app found"
-                }
+            } catch (_: Exception) { "" }
+                .ifEmpty { tryTimerPackages(context, seconds, amount, unit) }
+        }
+        return tryTimerPackages(context, seconds, amount, unit)
+    }
+
+    private fun tryTimerPackages(context: Context, seconds: Int, amount: Int, unit: String): String {
+        // Try explicit component intents for known clock apps
+        val components = listOf(
+            "com.android.deskclock" to "com.android.deskclock.HandleSetAlarmApiCalls",
+            "com.google.android.deskclock" to "com.google.android.deskclock.HandleSetAlarmApiCalls",
+            "com.sec.android.app.clockpackage" to "com.sec.android.app.clockpackage.timer.TimerActivity",
+        )
+        for ((pkg, cls) in components) {
+            try {
+                val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, "Vox timer")
+                    .setComponent(ComponentName(pkg, cls))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return "Timer set for $amount $unit"
+            } catch (_: Exception) { /* try next */ }
+        }
+        // Package-only fallback
+        for (pkg in listOf("com.android.deskclock", "com.google.android.deskclock", "com.sec.android.app.clockpackage")) {
+            try {
+                val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    .setPackage(pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return "Timer set for $amount $unit"
+            } catch (_: Exception) { /* try next */ }
+        }
+        // Last resort: open clock app manually
+        return try {
+            val clockIntent = context.packageManager.getLaunchIntentForPackage("com.android.deskclock")
+                ?: context.packageManager.getLaunchIntentForPackage("com.google.android.deskclock")
+            if (clockIntent != null) {
+                context.startActivity(clockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Opening clock — set a ${amount}-${unit} timer manually"
+            } else {
+                "Couldn't set a timer — no clock app found"
             }
+        } catch (_: Exception) {
+            "Couldn't set a timer — no clock app found"
         }
     }
 
@@ -655,13 +687,15 @@ object Actions {
     // ── Scroll ──────────────────────────────────────────────────────────────
 
     fun scrollDown(): String {
+        if (!VoiceAccessibilityService.isEnabled) return "Enable accessibility service first"
         VoiceAccessibilityService.scrollDown()
-        return "Scrolling down"
+        return "Done"
     }
 
     fun scrollUp(): String {
+        if (!VoiceAccessibilityService.isEnabled) return "Enable accessibility service first"
         VoiceAccessibilityService.scrollUp()
-        return "Scrolling up"
+        return "Done"
     }
 
     // ── Open camera ─────────────────────────────────────────────────────────

@@ -153,6 +153,7 @@ fun VoxScreen() {
 
                 val parts = agents.splitCompound(text)
                 val replies = mutableListOf<String>()
+                var allUnknown = true
 
                 for (part in parts) {
                     val result = resolveWithAgents(part, brain, agents, context)
@@ -160,6 +161,7 @@ fun VoxScreen() {
                     replies.add(reply)
 
                     if (result.intent != IntentEngine.Intent.UNKNOWN) {
+                        allUnknown = false
                         brain.train(part, result.intent)
                         agents.recordOutcome(result.intent, true)
                     }
@@ -170,7 +172,13 @@ fun VoxScreen() {
                 brain.save(context)
 
                 val fullReply = replies.joinToString(". ")
-                log.add(LogEntry(isUser = false, text = fullReply))
+                // Don't spam repeated "didn't catch that" messages
+                val lastReply = log.lastOrNull { !it.isUser }?.text
+                if (allUnknown && lastReply == fullReply) {
+                    log.removeLastOrNull() // remove the user noise entry too
+                } else {
+                    log.add(LogEntry(isUser = false, text = fullReply))
+                }
 
                 // TTS callback: restart as soon as speaking finishes
                 speaker.speak(fullReply) {

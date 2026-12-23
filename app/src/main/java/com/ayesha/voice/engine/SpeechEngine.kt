@@ -51,7 +51,7 @@ class SpeechEngine(context: Context, private val listener: Listener) {
 
             override fun onError(error: Int) {
                 val msg = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH -> "I didn't understand that"
+                    SpeechRecognizer.ERROR_NO_MATCH -> "I didn't hear anything"
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything"
                     SpeechRecognizer.ERROR_AUDIO -> "Microphone error"
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->

@@ -311,8 +311,8 @@ object IntentEngine {
             antiKeywords = setOf("screen", "audio", "voice")),
 
         // ── Scroll ──
-        IntentDef(Intent.SCROLL_DOWN, mapOf("scroll" to 3f, "down" to 3f, "swipe" to 1.5f), antiKeywords = setOf("up")),
-        IntentDef(Intent.SCROLL_UP, mapOf("scroll" to 3f, "up" to 3f, "swipe" to 1.5f), antiKeywords = setOf("down")),
+        IntentDef(Intent.SCROLL_DOWN, mapOf("scroll" to 3f, "down" to 2f, "swipe" to 1.5f, "next" to 2f), antiKeywords = setOf("up")),
+        IntentDef(Intent.SCROLL_UP, mapOf("scroll" to 3f, "up" to 3f, "swipe" to 1.5f, "previous" to 2f, "back" to 1f), antiKeywords = setOf("down")),
 
         // ── Open camera ──
         IntentDef(Intent.OPEN_CAMERA, mapOf("camera" to 3f, "open" to 2f),
