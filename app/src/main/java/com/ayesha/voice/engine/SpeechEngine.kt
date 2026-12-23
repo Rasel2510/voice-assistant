@@ -20,11 +20,11 @@ class SpeechEngine(context: Context, private val listener: Listener) {
         fun onError(message: String)
     }
 
+    @Volatile private var active = false
     private val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
     private val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        // Prefer offline: works with no internet when the language is downloaded.
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
     }
@@ -44,20 +44,22 @@ class SpeechEngine(context: Context, private val listener: Listener) {
             }
 
             override fun onResults(results: Bundle?) {
+                active = false
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.takeIf { it.isNotBlank() }
                 if (text != null) listener.onResult(text) else listener.onError("I didn't hear anything")
             }
 
             override fun onError(error: Int) {
+                active = false
                 val msg = when (error) {
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "I didn't hear anything"
                     SpeechRecognizer.ERROR_NO_MATCH -> "I didn't hear anything"
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything"
                     SpeechRecognizer.ERROR_AUDIO -> "Microphone error"
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                         "Speech recognition needs the offline language pack"
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission needed"
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Already listening"
                     else -> "Speech error ($error)"
                 }
                 listener.onError(msg)
@@ -67,7 +69,11 @@ class SpeechEngine(context: Context, private val listener: Listener) {
         })
     }
 
-    fun start() = recognizer.startListening(intent)
-    fun stop() = recognizer.stopListening()
-    fun destroy() = recognizer.destroy()
+    fun start() {
+        if (active) return
+        active = true
+        recognizer.startListening(intent)
+    }
+    fun stop() { active = false; recognizer.stopListening() }
+    fun destroy() { active = false; recognizer.destroy() }
 }

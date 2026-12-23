@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,8 +67,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -243,20 +248,23 @@ fun VoxScreen() {
     LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.lastIndex) }
 
     // ── UI ───────────────────────────────────────────────────────────────────
+    val isDark = isSystemInDarkTheme()
+    val bgGradient = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF1A1020), Color(0xFF0D0D1A), Color(0xFF1A1020)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFFFFBF8), Color(0xFFFFF5EE), Color(0xFFFFF0F5)))
+    }
     Column(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFFFFFBF8), Color(0xFFFFF5EE), Color(0xFFFFF0F5))
-                )
-            )
-            .drawBehind { drawFloralPattern() }
+            .background(bgGradient)
+            .drawBehind { drawCherryBlossomScene(isDark) }
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         // Header
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        val scrim = if (isDark) Color(0xCC1A1020) else Color(0xCCFFFBF8)
+        Box(Modifier.fillMaxWidth().background(scrim).padding(horizontal = 20.dp, vertical = 16.dp)) {
             Column {
                 Text(
                     displayName,
@@ -401,6 +409,7 @@ fun VoxScreen() {
         Row(
             Modifier
                 .fillMaxWidth()
+                .background(scrim)
                 .imePadding()
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -528,81 +537,155 @@ private fun resolveWithAgents(
     return IntentEngine.parse(text)
 }
 
-private fun DrawScope.drawFloralPattern() {
+private fun DrawScope.drawCherryBlossomScene(isDark: Boolean) {
     val w = size.width
     val h = size.height
 
-    // Dreamy bokeh circles
-    drawCircle(Color(0x10F8BBD0), w * 0.35f, Offset(w * 0.08f, h * 0.1f))
-    drawCircle(Color(0x0ECE93D8), w * 0.3f, Offset(w * 0.9f, h * 0.65f))
-    drawCircle(Color(0x0CBBDEFB), w * 0.32f, Offset(w * 0.4f, h * 0.92f))
+    val branchColor = if (isDark) Color(0xCC8D6E63) else Color(0xBB5D4037)
+    val thinBranch = if (isDark) Color(0xAA8D6E63) else Color(0x99795548)
+    val petalMain = if (isDark) Color(0xCCF8BBD0) else Color(0xBBF8BBD0)
+    val petalLight = if (isDark) Color(0xBBFFCDD2) else Color(0xAAFFCDD2)
+    val petalDeep = if (isDark) Color(0xBBF48FB1) else Color(0x99F48FB1)
+    val petalWhite = if (isDark) Color(0xAAFFEBEE) else Color(0x88FFEBEE)
+    val centerCol = if (isDark) Color(0xDDFFE082) else Color(0xCCFFD54F)
+    val stamenCol = if (isDark) Color(0xBBFF8A65) else Color(0xAAEF6C00)
+    val leafCol = if (isDark) Color(0x7781C784) else Color(0x6681C784)
+    val fallingCol = if (isDark) Color(0x44F8BBD0) else Color(0x30F8BBD0)
 
-    // Cherry blossom flowers along edges
-    drawPetal(Offset(w * 0.1f, h * 0.05f), 46f, Color(0x35F8BBD0), Color(0x48FFE0B2))
-    drawPetal(Offset(w * 0.88f, h * 0.08f), 36f, Color(0x30E1BEE7), Color(0x42FFCC80))
-    drawPetal(Offset(w * 0.05f, h * 0.36f), 30f, Color(0x2CF48FB1), Color(0x3CFFE0B2))
-    drawPetal(Offset(w * 0.94f, h * 0.5f), 40f, Color(0x32F8BBD0), Color(0x44FFCC80))
-    drawPetal(Offset(w * 0.14f, h * 0.76f), 34f, Color(0x2ECE93D8), Color(0x40FFE0B2))
-    drawPetal(Offset(w * 0.86f, h * 0.88f), 28f, Color(0x2AF8BBD0), Color(0x3AFFCC80))
-    drawPetal(Offset(w * 0.48f, h * 0.02f), 26f, Color(0x28E1BEE7), Color(0x38FFE0B2))
-    drawPetal(Offset(w * 0.35f, h * 0.95f), 32f, Color(0x2CF48FB1), Color(0x3CFFCC80))
+    // Soft glow behind flower areas
+    drawCircle(
+        Brush.radialGradient(listOf(if (isDark) Color(0x22F8BBD0) else Color(0x1AF8BBD0), Color.Transparent)),
+        w * 0.5f, Offset(w * 0.1f, h * 0.08f),
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(if (isDark) Color(0x1ACE93D8) else Color(0x14CE93D8), Color.Transparent)),
+        w * 0.45f, Offset(w * 0.9f, h * 0.9f),
+    )
 
-    // Scattered buds
-    val bud = Color(0x28F8BBD0)
-    drawCircle(bud, 6f, Offset(w * 0.25f, h * 0.1f))
-    drawCircle(bud, 5f, Offset(w * 0.72f, h * 0.18f))
-    drawCircle(bud, 7f, Offset(w * 0.2f, h * 0.55f))
-    drawCircle(bud, 4f, Offset(w * 0.68f, h * 0.4f))
-    drawCircle(bud, 6f, Offset(w * 0.42f, h * 0.68f))
-    drawCircle(bud, 5f, Offset(w * 0.78f, h * 0.33f))
-    drawCircle(bud, 4f, Offset(w * 0.56f, h * 0.14f))
-    drawCircle(bud, 5f, Offset(w * 0.32f, h * 0.84f))
+    // ── Top-left branch ─────────────────────────────────────────────
+    drawBranchLine(Offset(-w * 0.08f, h * 0.22f), Offset(w * 0.4f, h * 0.02f), Offset(w * 0.14f, h * -0.02f), branchColor, 7f)
+    drawBranchLine(Offset(w * 0.12f, h * 0.08f), Offset(w * 0.24f, h * 0.22f), Offset(w * 0.2f, h * 0.12f), thinBranch, 3.5f)
+    drawBranchLine(Offset(w * 0.05f, h * 0.14f), Offset(-w * 0.04f, h * 0.3f), Offset(-w * 0.02f, h * 0.18f), thinBranch, 3f)
+    drawLeaf(Offset(w * 0.1f, h * 0.16f), 50f, 26f, leafCol)
+    drawLeaf(Offset(w * 0.2f, h * 0.12f), -25f, 22f, leafCol)
+    drawLeaf(Offset(w * 0.32f, h * 0.04f), 15f, 20f, leafCol)
+    drawSakura(Offset(w * 0.04f, h * 0.07f), 80f, petalMain, petalWhite, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.18f, h * 0.02f), 90f, petalLight, petalWhite, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.34f, h * 0.01f), 65f, petalDeep, petalLight, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.22f, h * 0.18f), 55f, petalWhite, petalMain, centerCol, stamenCol)
+    drawSakura(Offset(-w * 0.02f, h * 0.25f), 50f, petalMain, petalLight, centerCol, stamenCol)
 
-    // Leaf accents near flowers
-    drawLeafShape(Offset(w * 0.15f, h * 0.09f), 35f, 22f, Color(0x20A5D6A7))
-    drawLeafShape(Offset(w * 0.84f, h * 0.12f), -25f, 18f, Color(0x1CA5D6A7))
-    drawLeafShape(Offset(w * 0.09f, h * 0.4f), 50f, 16f, Color(0x18C8E6C9))
-    drawLeafShape(Offset(w * 0.91f, h * 0.54f), -40f, 20f, Color(0x1CA5D6A7))
-    drawLeafShape(Offset(w * 0.18f, h * 0.8f), 30f, 18f, Color(0x18C8E6C9))
-    drawLeafShape(Offset(w * 0.83f, h * 0.92f), -45f, 14f, Color(0x1CA5D6A7))
+    // ── Top-right small branch ──────────────────────────────────────
+    drawBranchLine(Offset(w * 1.06f, h * 0.14f), Offset(w * 0.72f, h * 0.06f), Offset(w * 0.9f, h * 0.0f), branchColor, 6f)
+    drawBranchLine(Offset(w * 0.86f, h * 0.07f), Offset(w * 0.8f, h * 0.2f), Offset(w * 0.85f, h * 0.14f), thinBranch, 3f)
+    drawLeaf(Offset(w * 0.88f, h * 0.12f), -40f, 24f, leafCol)
+    drawSakura(Offset(w * 0.78f, h * 0.04f), 80f, petalLight, petalWhite, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.94f, h * 0.02f), 65f, petalMain, petalLight, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.82f, h * 0.17f), 55f, petalDeep, petalMain, centerCol, stamenCol)
+
+    // ── Bottom-right branch ─────────────────────────────────────────
+    drawBranchLine(Offset(w * 1.08f, h * 0.8f), Offset(w * 0.56f, h * 0.98f), Offset(w * 0.86f, h * 1.02f), branchColor, 7f)
+    drawBranchLine(Offset(w * 0.8f, h * 0.93f), Offset(w * 0.72f, h * 0.8f), Offset(w * 0.75f, h * 0.89f), thinBranch, 3.5f)
+    drawBranchLine(Offset(w * 0.92f, h * 0.87f), Offset(w * 1.02f, h * 0.72f), Offset(w * 1.0f, h * 0.82f), thinBranch, 3f)
+    drawLeaf(Offset(w * 0.86f, h * 0.9f), -50f, 24f, leafCol)
+    drawLeaf(Offset(w * 0.72f, h * 0.95f), 30f, 22f, leafCol)
+    drawLeaf(Offset(w * 0.62f, h * 0.97f), -20f, 20f, leafCol)
+    drawSakura(Offset(w * 0.96f, h * 0.83f), 85f, petalMain, petalWhite, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.8f, h * 0.94f), 95f, petalLight, petalWhite, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.62f, h * 0.98f), 70f, petalDeep, petalLight, centerCol, stamenCol)
+    drawSakura(Offset(w * 0.73f, h * 0.81f), 55f, petalWhite, petalMain, centerCol, stamenCol)
+    drawSakura(Offset(w * 1.0f, h * 0.71f), 50f, petalMain, petalLight, centerCol, stamenCol)
+
+    // ── Falling petals drifting across the screen ────────────────────
+    drawFallingPetal(Offset(w * 0.3f, h * 0.18f), 25f, 18f, fallingCol)
+    drawFallingPetal(Offset(w * 0.52f, h * 0.1f), -15f, 15f, fallingCol)
+    drawFallingPetal(Offset(w * 0.65f, h * 0.28f), 40f, 16f, fallingCol)
+    drawFallingPetal(Offset(w * 0.4f, h * 0.38f), -30f, 14f, fallingCol)
+    drawFallingPetal(Offset(w * 0.58f, h * 0.5f), 50f, 15f, fallingCol)
+    drawFallingPetal(Offset(w * 0.35f, h * 0.6f), -20f, 16f, fallingCol)
+    drawFallingPetal(Offset(w * 0.62f, h * 0.68f), 35f, 13f, fallingCol)
+    drawFallingPetal(Offset(w * 0.45f, h * 0.76f), -45f, 15f, fallingCol)
+    drawFallingPetal(Offset(w * 0.72f, h * 0.48f), 15f, 14f, fallingCol)
+    drawFallingPetal(Offset(w * 0.25f, h * 0.46f), -55f, 12f, fallingCol)
 }
 
-private fun DrawScope.drawPetal(
-    center: Offset, petalSize: Float, petalColor: Color, centerColor: Color,
+private fun DrawScope.drawSakura(
+    center: Offset, flowerSize: Float,
+    outerColor: Color, innerColor: Color, centerColor: Color, stamenColor: Color,
 ) {
+    val outerR = flowerSize * 0.48f
+    val innerR = flowerSize * 0.36f
+    val outerDist = flowerSize * 0.26f
+    val innerDist = flowerSize * 0.16f
+
+    // Outer petal layer (lighter, larger)
     for (i in 0 until 5) {
-        rotate(degrees = i * 72f, pivot = center) {
-            val path = Path().apply {
-                moveTo(center.x, center.y)
-                quadraticTo(
-                    center.x - petalSize * 0.4f, center.y - petalSize * 0.7f,
-                    center.x, center.y - petalSize,
-                )
-                quadraticTo(
-                    center.x + petalSize * 0.4f, center.y - petalSize * 0.7f,
-                    center.x, center.y,
-                )
-            }
-            drawPath(path, petalColor)
-        }
+        val a = Math.toRadians((i * 72.0 - 90.0))
+        val px = center.x + (outerDist * cos(a)).toFloat()
+        val py = center.y + (outerDist * sin(a)).toFloat()
+        drawCircle(outerColor, outerR, Offset(px, py))
     }
-    drawCircle(centerColor, petalSize * 0.2f, center)
+    // Petal notches (the cherry blossom V-tip)
+    for (i in 0 until 5) {
+        val a = Math.toRadians((i * 72.0 - 90.0))
+        val nx = center.x + ((outerDist + outerR * 0.55f) * cos(a)).toFloat()
+        val ny = center.y + ((outerDist + outerR * 0.55f) * sin(a)).toFloat()
+        drawCircle(Color.Transparent, outerR * 0.15f, Offset(nx, ny))
+    }
+    // Inner petal layer (deeper color, adds depth)
+    for (i in 0 until 5) {
+        val a = Math.toRadians((i * 72.0 - 90.0 + 36.0))
+        val px = center.x + (innerDist * cos(a)).toFloat()
+        val py = center.y + (innerDist * sin(a)).toFloat()
+        drawCircle(innerColor, innerR, Offset(px, py))
+    }
+    // Center glow
+    drawCircle(centerColor.copy(alpha = 0.3f), flowerSize * 0.18f, center)
+    drawCircle(centerColor, flowerSize * 0.12f, center)
+    // Stamen dots radiating outward
+    for (i in 0 until 8) {
+        val a = Math.toRadians((i * 45.0))
+        val len = flowerSize * 0.14f
+        val sx = center.x + (len * cos(a)).toFloat()
+        val sy = center.y + (len * sin(a)).toFloat()
+        drawCircle(stamenColor, flowerSize * 0.028f, Offset(sx, sy))
+        val tipX = center.x + (len * 1.3f * cos(a)).toFloat()
+        val tipY = center.y + (len * 1.3f * sin(a)).toFloat()
+        drawCircle(stamenColor.copy(alpha = 0.6f), flowerSize * 0.02f, Offset(tipX, tipY))
+    }
 }
 
-private fun DrawScope.drawLeafShape(
+private fun DrawScope.drawBranchLine(
+    start: Offset, end: Offset, control: Offset, color: Color, width: Float,
+) {
+    val path = Path().apply {
+        moveTo(start.x, start.y)
+        quadraticTo(control.x, control.y, end.x, end.y)
+    }
+    drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round))
+}
+
+private fun DrawScope.drawLeaf(
     base: Offset, angle: Float, leafSize: Float, color: Color,
 ) {
     rotate(degrees = angle, pivot = base) {
         val path = Path().apply {
             moveTo(base.x, base.y)
-            quadraticTo(
-                base.x - leafSize * 0.25f, base.y - leafSize * 0.5f,
-                base.x, base.y - leafSize,
-            )
-            quadraticTo(
-                base.x + leafSize * 0.25f, base.y - leafSize * 0.5f,
-                base.x, base.y,
-            )
+            quadraticTo(base.x - leafSize * 0.3f, base.y - leafSize * 0.6f, base.x, base.y - leafSize)
+            quadraticTo(base.x + leafSize * 0.3f, base.y - leafSize * 0.6f, base.x, base.y)
+        }
+        drawPath(path, color)
+    }
+}
+
+private fun DrawScope.drawFallingPetal(
+    center: Offset, angle: Float, petalSize: Float, color: Color,
+) {
+    rotate(degrees = angle, pivot = center) {
+        val path = Path().apply {
+            moveTo(center.x, center.y - petalSize)
+            quadraticTo(center.x - petalSize * 0.5f, center.y, center.x, center.y + petalSize * 0.3f)
+            quadraticTo(center.x + petalSize * 0.5f, center.y, center.x, center.y - petalSize)
         }
         drawPath(path, color)
     }
