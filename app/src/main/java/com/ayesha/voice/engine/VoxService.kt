@@ -231,9 +231,8 @@ class VoxService : Service() {
 
         brain?.save(this)
         val fullReply = replies.joinToString(". ")
-        speaker?.speak(fullReply)
         updateNotification(text, fullReply)
-        restartListening(2500)
+        speaker?.speak(fullReply) { handler.post { restartListening(500) } }
     }
 
     private fun resolveIntent(text: String): IntentEngine.Result {

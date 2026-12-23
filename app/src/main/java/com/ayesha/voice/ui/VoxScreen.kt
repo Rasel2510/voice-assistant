@@ -128,6 +128,7 @@ fun VoxScreen() {
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
 
     // ── Speech recognizer ────────────────────────────────────────────────────
+    val engineRef = remember { arrayOfNulls<SpeechEngine>(1) }
     val engine = remember {
         SpeechEngine(context, object : SpeechEngine.Listener {
             override fun onListening() { listening = true; partial = "" }
@@ -159,7 +160,12 @@ fun VoxScreen() {
 
                 val fullReply = replies.joinToString(". ")
                 log.add(LogEntry(isUser = false, text = fullReply))
-                speaker.speak(fullReply)
+                speaker.speak(fullReply) {
+                    if (VoxService.sessionActive) {
+                        VoxService.activityListening = true
+                        engineRef[0]?.start()
+                    }
+                }
             }
             override fun onError(message: String) {
                 listening = false
@@ -169,7 +175,7 @@ fun VoxScreen() {
                     log.add(LogEntry(isUser = false, text = message))
                 }
             }
-        })
+        }).also { engineRef[0] = it }
     }
     DisposableEffect(Unit) { onDispose { engine.destroy() } }
 
