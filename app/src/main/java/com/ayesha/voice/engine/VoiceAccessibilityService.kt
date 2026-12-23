@@ -3,12 +3,10 @@ package com.ayesha.voice.engine
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
-/**
- * An accessibility service that lets Vox perform global actions: go home, go back, take
- * screenshots and show recent apps. It does nothing on its own and must be enabled by the user.
- */
 class VoiceAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
@@ -43,6 +41,69 @@ class VoiceAccessibilityService : AccessibilityService() {
 
         fun scrollDown() { instance?.swipe(540f, 1500f, 540f, 500f) }
         fun scrollUp() { instance?.swipe(540f, 500f, 540f, 1500f) }
+
+        fun clickButton(label: String): Boolean {
+            val svc = instance ?: return false
+            val root = svc.rootInActiveWindow ?: return false
+            val target = findNodeByText(root, label.lowercase())
+            if (target != null) {
+                val clickable = findClickableParent(target) ?: target
+                if (clickable.isClickable) {
+                    clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    return true
+                }
+                val bounds = Rect()
+                clickable.getBoundsInScreen(bounds)
+                svc.tap(bounds.centerX().toFloat(), bounds.centerY().toFloat())
+                return true
+            }
+            return false
+        }
+
+        fun tapAt(x: Float, y: Float) { instance?.tap(x, y) }
+
+        fun readScreen(): List<String> {
+            val svc = instance ?: return emptyList()
+            val root = svc.rootInActiveWindow ?: return emptyList()
+            val texts = mutableListOf<String>()
+            collectTexts(root, texts)
+            return texts
+        }
+
+        private fun findNodeByText(node: AccessibilityNodeInfo, lower: String): AccessibilityNodeInfo? {
+            val text = node.text?.toString()?.lowercase()
+            val desc = node.contentDescription?.toString()?.lowercase()
+            if (text != null && text.contains(lower)) return node
+            if (desc != null && desc.contains(lower)) return node
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                val found = findNodeByText(child, lower)
+                if (found != null) return found
+            }
+            return null
+        }
+
+        private fun findClickableParent(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            var current = node
+            while (true) {
+                if (current.isClickable) return current
+                current = current.parent ?: return null
+            }
+        }
+
+        private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<String>) {
+            node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                collectTexts(child, out)
+            }
+        }
+
+        private fun VoiceAccessibilityService.tap(x: Float, y: Float) {
+            val path = Path().apply { moveTo(x, y) }
+            val stroke = GestureDescription.StrokeDescription(path, 0, 50)
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        }
 
         private fun VoiceAccessibilityService.swipe(x1: Float, y1: Float, x2: Float, y2: Float) {
             val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }

@@ -18,14 +18,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,12 +37,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,6 +109,7 @@ fun VoxScreen() {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var displayName by remember { mutableStateOf(VoxPrefs.displayName(context)) }
+    var typedText by remember { mutableStateOf("") }
 
     // ── Voice enrollment ─────────────────────────────────────────────────────
     var enrolled by remember { mutableStateOf(VoicePrint.isEnrolled(context)) }
@@ -128,7 +135,12 @@ fun VoxScreen() {
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
 
     // ── Speech recognizer ────────────────────────────────────────────────────
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val engineRef = remember { arrayOfNulls<SpeechEngine>(1) }
+    val restartToken = remember { Object() }
+    val restartRunnable = remember { Runnable {
+        if (VoxService.sessionActive) engineRef[0]?.start()
+    } }
     val engine = remember {
         SpeechEngine(context, object : SpeechEngine.Listener {
             override fun onListening() { listening = true; partial = "" }
@@ -136,7 +148,6 @@ fun VoxScreen() {
             override fun onResult(text: String) {
                 listening = false
                 partial = ""
-                VoxService.activityListening = false
                 if (VoxService.sessionActive) sessionOn = true
                 log.add(LogEntry(isUser = true, text = text))
 
@@ -160,24 +171,59 @@ fun VoxScreen() {
 
                 val fullReply = replies.joinToString(". ")
                 log.add(LogEntry(isUser = false, text = fullReply))
+
+                // TTS callback: restart as soon as speaking finishes
                 speaker.speak(fullReply) {
-                    if (VoxService.sessionActive) {
-                        VoxService.activityListening = true
-                        engineRef[0]?.start()
-                    }
+                    mainHandler.removeCallbacks(restartRunnable)
+                    mainHandler.post(restartRunnable)
+                }
+                // Fallback: restart after delay even if TTS callback doesn't fire
+                if (VoxService.sessionActive) {
+                    val delay = 2000L + fullReply.split(" ").size * 300L
+                    mainHandler.removeCallbacks(restartRunnable)
+                    mainHandler.postDelayed(restartRunnable, delay)
                 }
             }
             override fun onError(message: String) {
                 listening = false
                 partial = ""
-                VoxService.activityListening = false
                 if (message != "I didn't hear anything") {
                     log.add(LogEntry(isUser = false, text = message))
+                }
+                if (VoxService.sessionActive) {
+                    mainHandler.removeCallbacks(restartRunnable)
+                    mainHandler.postDelayed(restartRunnable, 500)
                 }
             }
         }).also { engineRef[0] = it }
     }
-    DisposableEffect(Unit) { onDispose { engine.destroy() } }
+    DisposableEffect(Unit) { onDispose {
+        mainHandler.removeCallbacks(restartRunnable)
+        engine.destroy()
+        VoxService.activityListening = false
+    } }
+
+    val processTextCommand: (String) -> Unit = remember(brain, agents, speaker) { { text ->
+        log.add(LogEntry(isUser = true, text = text))
+        val parts = agents.splitCompound(text)
+        val replies = mutableListOf<String>()
+        for (part in parts) {
+            val result = resolveWithAgents(part, brain, agents, context)
+            val reply = IntentRunner.run(context, result)
+            replies.add(reply)
+            if (result.intent != IntentEngine.Intent.UNKNOWN) {
+                brain.train(part, result.intent)
+                agents.recordOutcome(result.intent, true)
+            }
+            if (result.intent == IntentEngine.Intent.CHANGE_NAME) {
+                displayName = VoxPrefs.displayName(context)
+            }
+        }
+        brain.save(context)
+        val fullReply = replies.joinToString(". ")
+        log.add(LogEntry(isUser = false, text = fullReply))
+        speaker.speak(fullReply)
+    } }
 
     LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.lastIndex) }
 
@@ -311,64 +357,67 @@ fun VoxScreen() {
             }
         }
 
-        // Session toggle + mic button
-        Column(
-            Modifier.fillMaxWidth().padding(bottom = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Status text
+        if (sessionOn) {
+            Text(
+                "Session active — listening in background",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (listening) {
+            Text(
+                "Listening...",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        // Text input + mic button
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (sessionOn) {
-                Text(
-                    "Session active — listening in background",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-
-            if (listening) {
-                Text(
-                    "Listening...",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-
+            OutlinedTextField(
+                value = typedText,
+                onValueChange = { typedText = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Type a command...") },
+                shape = RoundedCornerShape(24.dp),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+                trailingIcon = {
+                    if (typedText.isNotBlank()) {
+                        IconButton(onClick = {
+                            val cmd = typedText.trim(); typedText = ""
+                            processTextCommand(cmd)
+                        }) {
+                            Icon(Icons.Rounded.Send, "Send", tint = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.width(8.dp))
             Box(contentAlignment = Alignment.Center) {
                 if (listening) {
                     val pulse1 by rememberInfiniteTransition(label = "p1").animateFloat(
-                        1f, 1.6f,
-                        infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        1f, 1.4f,
+                        infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
                         label = "p1",
                     )
-                    val pulse2 by rememberInfiniteTransition(label = "p2").animateFloat(
-                        1f, 1.4f,
-                        infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                        label = "p2",
-                    )
                     Box(
-                        Modifier
-                            .size(90.dp)
-                            .scale(pulse1)
-                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.1f), CircleShape),
-                    )
-                    Box(
-                        Modifier
-                            .size(80.dp)
-                            .scale(pulse2)
+                        Modifier.size(56.dp).scale(pulse1)
                             .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f), CircleShape),
-                    )
-                } else if (sessionOn) {
-                    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-                        1f, 1.15f,
-                        infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                        label = "pulse",
-                    )
-                    Box(
-                        Modifier
-                            .size(80.dp)
-                            .scale(pulse)
-                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f), CircleShape),
                     )
                 }
                 FloatingActionButton(
@@ -394,15 +443,15 @@ fun VoxScreen() {
                             log.add(LogEntry(false, "Listening! You can close the app and keep giving commands. Tap mic to stop."))
                         }
                     },
-                    modifier = Modifier.size(72.dp),
+                    modifier = Modifier.size(52.dp),
                     shape = CircleShape,
                     containerColor = if (listening || sessionOn) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(8.dp),
+                    elevation = FloatingActionButtonDefaults.elevation(4.dp),
                 ) {
                     Icon(
                         if (listening || sessionOn) Icons.Rounded.Mic else Icons.Rounded.MicOff,
                         contentDescription = if (listening) "Listening…" else if (sessionOn) "Session active" else "Tap to speak",
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(24.dp),
                         tint = if (listening || sessionOn) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
@@ -418,11 +467,17 @@ private fun resolveWithAgents(
     context: android.content.Context,
 ): IntentEngine.Result {
     val agentVotes = agents.collectVotes(text)
-    val args = IntentEngine.parse(text).args
+    val keywordResult = IntentEngine.parse(text)
+    val args = keywordResult.args
 
     // 1. Neural net is PRIMARY
     val neuralPred = if (brain.isReady) brain.predict(text) else null
     if (neuralPred != null && neuralPred.confidence > 0.55f) {
+        // If neural net picks a specific app intent but keyword engine found OPEN_APP with a name,
+        // trust the keyword engine — the neural net doesn't understand app names
+        if (keywordResult.intent == IntentEngine.Intent.OPEN_APP && keywordResult.args["name"] != null) {
+            return keywordResult
+        }
         return IntentEngine.Result(neuralPred.intent, neuralPred.confidence, args)
     }
 

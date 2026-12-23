@@ -80,6 +80,7 @@ object IntentEngine {
         REPEAT_LAST, GOODBYE, GOOD_MORNING, COMPLIMENT,
         CLEAR_RECENT, RESTART_PHONE,
         HELP, CHANGE_NAME,
+        TAP_BUTTON,
         // --- New 50 intents (100→150) ---
         VIDEO_CALL, VOICE_NOTE, SHARE_LOCATION, SEND_FILE,
         READ_EMAIL, CHECK_SCHEDULE, NEXT_MEETING,
@@ -212,6 +213,10 @@ object IntentEngine {
         // ── Change wake word ──
         IntentDef(Intent.CHANGE_NAME, mapOf("rename" to 4f, "name" to 2f, "change" to 2f, "yourself" to 1f, "called" to 1.5f),
             requiresArg = "newname", antiKeywords = setOf("open", "settings", "app")),
+
+        // ── Tap / press / click button on screen ──
+        IntentDef(Intent.TAP_BUTTON, mapOf("tap" to 3f, "press" to 3f, "click" to 3f, "button" to 2f, "hit" to 2f),
+            requiresArg = "name", antiKeywords = setOf("flashlight", "volume", "brightness")),
 
         // ── Date ──
         IntentDef(Intent.WHATS_DATE, mapOf("date" to 3f, "today" to 2f, "day" to 1.5f, "what" to 0.5f),

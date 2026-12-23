@@ -238,11 +238,15 @@ class VoxService : Service() {
     private fun resolveIntent(text: String): IntentEngine.Result {
         val b = brain
         val agentVotes = agents.collectVotes(text)
-        val args = IntentEngine.parse(text).args
+        val keywordResult = IntentEngine.parse(text)
+        val args = keywordResult.args
 
         // 1. Neural net is PRIMARY — if confident, trust it
         val neuralPred = if (b != null && b.isReady) b.predict(text) else null
         if (neuralPred != null && neuralPred.confidence > 0.55f) {
+            if (keywordResult.intent == IntentEngine.Intent.OPEN_APP && keywordResult.args["name"] != null) {
+                return keywordResult
+            }
             return IntentEngine.Result(neuralPred.intent, neuralPred.confidence, args)
         }
 
@@ -270,7 +274,7 @@ class VoxService : Service() {
         }
 
         // 6. Keyword engine as absolute last resort
-        return IntentEngine.parse(text)
+        return keywordResult
     }
 
     private fun restartListening(delayMs: Long) {

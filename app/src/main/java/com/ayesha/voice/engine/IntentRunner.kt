@@ -106,6 +106,13 @@ object IntentRunner {
                 Actions.changeName(context, name)
             }
 
+            // Tap button on screen
+            IntentEngine.Intent.TAP_BUTTON -> {
+                val label = result.args["name"] ?: return "Which button should I tap?"
+                if (!VoiceAccessibilityService.isEnabled) return "Enable accessibility service first to tap buttons"
+                if (VoiceAccessibilityService.clickButton(label)) "Tapped $label" else "I couldn't find a button called \"$label\""
+            }
+
             // Notifications
             IntentEngine.Intent.READ_NOTIFICATIONS -> "Reading notifications isn't available yet"
             IntentEngine.Intent.CLEAR_NOTIFICATIONS -> Actions.clearNotifications()

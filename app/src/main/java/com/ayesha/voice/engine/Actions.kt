@@ -156,13 +156,31 @@ object Actions {
         }
         val intent = Intent(AlarmClock.ACTION_SET_TIMER)
             .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Vox timer")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             context.startActivity(intent)
             "Timer set for $amount $unit"
         } catch (_: Exception) {
-            "Couldn't set a timer — no clock app found"
+            try {
+                val fallback = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                fallback.setPackage("com.google.android.deskclock")
+                context.startActivity(fallback)
+                "Timer set for $amount $unit"
+            } catch (_: Exception) {
+                try {
+                    val fallback2 = Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    fallback2.setPackage("com.sec.android.app.clockpackage")
+                    context.startActivity(fallback2)
+                    "Timer set for $amount $unit"
+                } catch (_: Exception) {
+                    "Couldn't set a timer — no clock app found"
+                }
+            }
         }
     }
 
